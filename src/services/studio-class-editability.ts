@@ -5,10 +5,7 @@ import type { NoneOf } from '@/lib/type-pins';
 // import `@/services/studio-class-edit-refusals` directly — reaching them
 // through here would drag in this file's server-only chain (see that module's
 // docblock).
-export {
-  STUDIO_CLASS_EDIT_REFUSALS,
-  type StudioClassEditRefusal,
-} from '@/services/studio-class-edit-refusals';
+export { STUDIO_CLASS_EDIT_REFUSALS } from '@/services/studio-class-edit-refusals';
 
 /**
  * What may still change on a logged studio class, and why the answer is a

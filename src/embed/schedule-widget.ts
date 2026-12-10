@@ -52,9 +52,6 @@ export type ScheduleErrorDetail =
 export type ScheduleEventMap = Record<ScheduleLoadEventName, CustomEvent<ScheduleLoadDetail>> &
   Record<ScheduleErrorEventName, CustomEvent<ScheduleErrorDetail>>;
 
-/** The element's `data-state` attribute. */
-export type ScheduleState = 'loading' | 'ready' | 'error';
-
 const ELEMENT_NAME = 'fair-yoga-schedule';
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const KEY_PATTERN = /^[A-Za-z0-9_-]+$/;
