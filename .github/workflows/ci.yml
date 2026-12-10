@@ -89,6 +89,13 @@ jobs:
       - name: Lint
         run: pnpm run lint
 
+      # Blocking, unlike the three steps below it: what this reports is a fact
+      # about this repo's own source, so it changes only when a file here
+      # does. `.fallowrc.jsonc` holds what is reached without an import and
+      # which rules report without failing.
+      - name: Dead code
+        run: pnpm run check-dead-code
+
       # Visible but non-blocking. What this reports is the state of the
       # transitive tree, which changes when a new advisory is published and
       # nobody here has edited a file — so a blocking gate would stop
