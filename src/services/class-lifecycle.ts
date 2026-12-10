@@ -44,7 +44,7 @@ import { log } from '@/lib/log';
 import { classLocation, classLocationSelect, type ClassLocation } from '@/lib/class-location';
 import { redecideAfterMove, stampIfPastCancelCheck } from './auto-cancel-decision';
 
-export { ECONOMIC_FIELDS, type EconomicField, type LockedField };
+export { ECONOMIC_FIELDS, type EconomicField };
 
 // ---------------------------------------------------------------------------
 // State machine

@@ -64,7 +64,8 @@ Open [http://localhost:3000](http://localhost:3000). Go to `/login` and enter `i
 | `pnpm run dev` | Start Next.js dev server |
 | `pnpm run build` | Production build |
 | `pnpm run lint` | Run ESLint |
-| `pnpm run verify` | Typecheck + lint + all tests — run before pushing. Needs the app running on :3000 (the integration tests call it over HTTP) |
+| `pnpm run check-dead-code` | Find exports, files and dependencies nothing uses (fallow, configured in `.fallowrc.jsonc`) |
+| `pnpm run verify` | Typecheck + lint + dead-code check + all tests — run before pushing. Needs the app running on :3000 (the integration tests call it over HTTP) |
 | `pnpm test` | Run all tests (Vitest) |
 | `pnpm run test:watch` | Run tests in watch mode |
 | `pnpm run test:coverage` | Run tests with coverage report |

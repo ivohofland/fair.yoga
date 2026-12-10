@@ -13,5 +13,11 @@
   // Run by hand.
   "supportEntry": ["scripts/measure-push-fanout.ts"],
   // Named only as a string, as the pino transport target.
-  "ignoreDependencies": ["pino-pretty"]
+  "ignoreDependencies": ["pino-pretty"],
+  // Reported, not failed on: each of these is a design question about the
+  // modules it names, where an unused export is only a deletion.
+  "rules": {
+    "duplicate-exports": "warn",
+    "circular-dependencies": "warn"
+  }
 }

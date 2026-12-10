@@ -18,7 +18,7 @@ import { getAccessToken, sealGrant } from './processor-token';
 import { forgetOfferedMethods, type ExcludedMethod } from './processor-methods-cache';
 import { listOfferedMethods } from './processor-methods-offer';
 
-export { MOLLIE_SCOPES, type LiveIdentity } from '@/lib/processor-liveness';
+export { MOLLIE_SCOPES } from '@/lib/processor-liveness';
 
 export const OAUTH_STATE_TTL_MS = 10 * 60_000;
 

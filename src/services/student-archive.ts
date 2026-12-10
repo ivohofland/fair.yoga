@@ -18,8 +18,6 @@ import {
   type OpenPayment,
 } from './student-archive-copy';
 
-export type { ArchiveRefusal } from './student-archive-copy';
-
 /**
  * What `archiveStudent` did. `not-linked`: the pair has no link, so there is
  * nothing of this teacher's to file. `unchanged`: the link was already
