@@ -29,15 +29,11 @@ export type EconomicField = (typeof ECONOMIC_FIELDS)[number];
  */
 export const SCHEDULE_LOCKED_FIELDS = Object.freeze(['date', 'startTime'] as const);
 
-export type ScheduleLockedField = (typeof SCHEDULE_LOCKED_FIELDS)[number];
-
 /**
  * How a class is priced (#912). Locked once the class has a registration:
  * students book against the pricing the class showed.
  */
 export const PRICING_LOCKED_FIELDS = Object.freeze(['pricingMode'] as const);
-
-export type PricingLockedField = (typeof PRICING_LOCKED_FIELDS)[number];
 
 /** Everything `settingsLocked` freezes: the economics, the pricing mode, then the schedule. */
 export const LOCKED_FIELDS = Object.freeze([
