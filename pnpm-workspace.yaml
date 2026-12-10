@@ -53,3 +53,12 @@ allowBuilds:
   esbuild: true
   prisma: true
   unrs-resolver: true
+
+# What a dependency may do besides run a build script. `fallow` ships agent
+# skills, which pnpm installs only on approval; it is here as a devDependency
+# for its CLI, so they are refused. An undecided request is not an error —
+# pnpm prints `Packages awaiting approval` on every install and exits 0 — so
+# the decision is written down rather than left pending.
+permissions:
+  fallow:
+    skills: false

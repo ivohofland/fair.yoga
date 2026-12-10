@@ -616,6 +616,17 @@ schema validation (top-level keys) or fails safe by default (an unrecognised
 wrong file — is invisible to everyone. The mutation tests above are what
 prove any of this live; the file's mere existence proves nothing.
 
+**`permissions` is a fifth key in that file, and a recorded decision rather
+than a control.** From pnpm 12.28 a dependency can ask for more than a build
+script: `fallow` ships agent skills, and pnpm installs those only once they
+are approved. Measured 2026-12-10 on `pnpm@12.28.0`: left undecided, every
+install prints `Packages awaiting approval: fallow skills` and exits **0**,
+with nothing installed — so, unlike a missing `allowBuilds` entry, an
+undecided request does not fail closed loudly, it nags. `pnpm approve
+'!fallow'` wrote `permissions: { fallow: { skills: false } }`, after which
+`pnpm permissions list` shows it under *Denied* and the notice is gone.
+Re-derive the current state with `pnpm permissions list`.
+
 ## Known advisories, and why the advisory audit step does not block
 
 `ci.yml` runs `pnpm audit --audit-level=high` with `continue-on-error: true`.
@@ -689,6 +700,14 @@ Measured 2026-11-24, after the `eslint` 9.39.5 / `vitest` 4.1.12 bump and a
 whose dependent's range admitted the patch: whole tree `{ low: 0, moderate: 1,
 high: 1, critical: 0 }`; `--prod` `{ high: 1 }` — `effect` alone
 (GHSA-7589-6fvf-x4pw, `<=3.22.0`), published against an unchanged Prisma.
+
+Measured 2026-12-10, before any change: whole tree `{ moderate: 2, high: 3,
+critical: 1 }` — `cross-spawn@7.0.6` had gained one critical and two high
+(GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f, all patched
+by `7.1.1`), and `minimatch` a second moderate (GHSA-c859-jr93-m5j4). After
+the `next` 16.5.0 bump and a `pnpm update cross-spawn --depth 99`, which
+resolved `7.1.2`: whole tree `{ moderate: 2, high: 1, critical: 0 }` —
+`minimatch` twice and `effect`; `--prod` reports no finding.
 
 **`--prod` is a proxy for "could plausibly execute at runtime somewhere", not
 a description of any image this repo builds.** Neither of the two stages
@@ -1145,6 +1164,11 @@ unchanged `pnpm-lock.yaml` still passes under it, and the whole
 moment this change merges rather than shipping red — a non-blocking check
 that starts out permanently red trains reviewers to stop reading it, which
 is the opposite of what a non-blocking check is for.
+
+Moved to `pnpm@12.28.0` on 2026-12-10, the registry's `latest` that day,
+again with the hash `corepack use` computed. The lockfile's application
+document installed unchanged under it; only the
+`packageManagerDependencies` document moved.
 
 ## The website widget
 
