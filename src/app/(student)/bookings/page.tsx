@@ -21,6 +21,7 @@ import {
   type ClassLocation,
 } from '@/lib/class-location';
 import { timeToHHmm } from '@/lib/time-of-day';
+import { substituteLabel } from '@/lib/substitute-copy';
 import { canClaimSpot, cancelDeadlineInstant } from '@/services/waitlist';
 import { freeCancelUntilFor } from '@/lib/cancel-deadline';
 import { formatInstantInZone } from '@/lib/timezone';
@@ -253,6 +254,9 @@ export default async function StudentBookingsPage() {
                   {formatDayHeader(cls.calendarEntry.date)} · {timeToHHmm(cls.calendarEntry.startTime)} · position {entry.position} ·{' '}
                   with {cls.calendarEntry.teacher.firstName} {cls.calendarEntry.teacher.lastName}
                 </p>
+                {cls.calendarEntry.substituteName !== null && (
+                  <p className="type-caption">{substituteLabel(cls.calendarEntry.substituteName)}</p>
+                )}
                 <RegistrationProgress
                   registered={activeCount}
                   min={cls.minStudents}
@@ -339,6 +343,9 @@ export default async function StudentBookingsPage() {
                     {locationLabel(location)}
                     {' · '}with {cls.calendarEntry.teacher.firstName} {cls.calendarEntry.teacher.lastName}
                   </p>
+                  {cls.calendarEntry.substituteName !== null && (
+                    <p className="type-caption mt-0.5">{substituteLabel(cls.calendarEntry.substituteName)}</p>
+                  )}
                   {liveBooking && <VideoLinkAction location={location} />}
                   {cls.status === 'open' && !cancelled && (
                     <>

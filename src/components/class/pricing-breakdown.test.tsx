@@ -47,7 +47,7 @@ function makeClass(overrides: Partial<Class> = {}): Class {
 describe('PricingBreakdown', () => {
   it('renders positive teacher earnings with euro sign', () => {
     // 90 revenue - 40 room = 50 earnings
-    render(<PricingBreakdown cls={makeClass()} tierPrices={[]} />);
+    render(<PricingBreakdown substituteName={null} cls={makeClass()} tierPrices={[]} />);
     expect(screen.getByText('€50.00')).toBeInTheDocument();
   });
 
@@ -55,6 +55,7 @@ describe('PricingBreakdown', () => {
     // 36 revenue - 40 room = -4 earnings -> −€4.00
     render(
       <PricingBreakdown
+        substituteName={null}
         cls={makeClass({ totalRevenue: new Prisma.Decimal('36.00'), roomCost: new Prisma.Decimal('40.00') })}
         tierPrices={[]}
       />,
@@ -65,6 +66,7 @@ describe('PricingBreakdown', () => {
   it('renders negative minRate with minus sign before euro sign', () => {
     render(
       <PricingBreakdown
+        substituteName={null}
         cls={makeClass({ minRate: new Prisma.Decimal('-20.00'), targetRate: new Prisma.Decimal('60.00') })}
         tierPrices={[]}
       />,
@@ -74,7 +76,7 @@ describe('PricingBreakdown', () => {
 
   it('renders every amount in the class currency', () => {
     const { container } = render(
-      <PricingBreakdown cls={makeClass({ currency: 'NOK' })} tierPrices={[{ tier: 1, price: 10.0 }]} />,
+      <PricingBreakdown substituteName={null} cls={makeClass({ currency: 'NOK' })} tierPrices={[{ tier: 1, price: 10.0 }]} />,
     );
     // 90 revenue - 40 room = 50 earnings; rates 20 – 60; tier 1 at 10.
     expect(screen.getByText('NOK 50.00')).toBeInTheDocument();
@@ -88,6 +90,7 @@ describe('PricingBreakdown', () => {
   it('renders price per tier when tier prices exist', () => {
     render(
       <PricingBreakdown
+        substituteName={null}
         cls={makeClass()}
         tierPrices={[
           { tier: 1, price: 10.0 },
@@ -107,7 +110,7 @@ describe('PricingBreakdown', () => {
     }
 
     it('names no VAT at 0%', () => {
-      render(<PricingBreakdown cls={makeClass()} tierPrices={[]} />);
+      render(<PricingBreakdown substituteName={null} cls={makeClass()} tierPrices={[]} />);
       expect(screen.queryByText(/VAT/)).toBeNull();
     });
 
@@ -118,7 +121,7 @@ describe('PricingBreakdown', () => {
         vatTotal: new Prisma.Decimal('9.90'),
         vatPercent: new Prisma.Decimal('9'),
       });
-      render(<PricingBreakdown cls={cls} tierPrices={[]} />);
+      render(<PricingBreakdown substituteName={null} cls={cls} tierPrices={[]} />);
 
       expect(screen.getByText('Your earnings (excl. VAT)').nextElementSibling?.textContent).toBe('€80.00');
       expect(valueFor('VAT')).toBe('€9.90');
@@ -129,18 +132,63 @@ describe('PricingBreakdown', () => {
 
 describe('PricingBreakdown, online (#911)', () => {
   it('shows the room cost line for a class in a room', () => {
-    render(<PricingBreakdown cls={makeClass()} tierPrices={[]} />);
+    render(<PricingBreakdown substituteName={null} cls={makeClass()} tierPrices={[]} />);
     expect(screen.getByText('Room cost')).toBeInTheDocument();
   });
 
   it('leaves the room cost line out for an online class', () => {
     render(
       <PricingBreakdown
+        substituteName={null}
         cls={makeClass({ format: 'online', teacherRoomId: null, roomCost: new Prisma.Decimal(0) })}
         tierPrices={[]}
       />,
     );
     expect(screen.queryByText('Room cost')).toBeNull();
     expect(screen.getByText('Rate')).toBeInTheDocument();
+  });
+});
+
+describe('PricingBreakdown, a covered class (#986)', () => {
+  const own = () => screen.getByText('Your earnings').nextElementSibling?.textContent;
+  const share = () => screen.getByText('For Sam').nextElementSibling?.textContent;
+
+  it('gives positive earnings to the substitute and leaves the teacher zero, with Mark as paid', () => {
+    // 90 revenue - 40 room = 50
+    render(<PricingBreakdown substituteName="Sam" cls={makeClass()} tierPrices={[]} />);
+    expect(share()).toBe('€50.00');
+    expect(own()).toBe('€0.00');
+    screen.getByRole('button', { name: 'Mark as paid' });
+  });
+
+  it('shows a zero share with nothing to tick when earnings are exactly zero', () => {
+    render(
+      <PricingBreakdown substituteName="Sam" cls={makeClass({ totalRevenue: new Prisma.Decimal('40.00') })} tierPrices={[]} />,
+    );
+    expect(share()).toBe('€0.00');
+    expect(own()).toBe('€0.00');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('keeps a shortfall with the teacher: zero for the substitute, nothing to tick', () => {
+    render(
+      <PricingBreakdown substituteName="Sam" cls={makeClass({ totalRevenue: new Prisma.Decimal('36.00') })} tierPrices={[]} />,
+    );
+    expect(share()).toBe('€0.00');
+    expect(own()).toBe('−€4.00');
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  it('reads the tick from the class', () => {
+    render(
+      <PricingBreakdown substituteName="Sam" cls={makeClass({ substitutePaidAt: new Date() })} tierPrices={[]} />,
+    );
+    screen.getByText('✓ Paid');
+  });
+
+  it('shows no substitute line on a class the teacher taught', () => {
+    render(<PricingBreakdown substituteName={null} cls={makeClass()} tierPrices={[]} />);
+    expect(screen.queryByText(/^For /)).toBeNull();
+    expect(own()).toBe('€50.00');
   });
 });

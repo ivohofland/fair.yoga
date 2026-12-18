@@ -324,4 +324,51 @@ describe('substitute on an own class (#986)', () => {
       expect(await toldTypes(o)).toEqual({ registered: ['class_cancelled'], waiting: ['class_cancelled'] });
     });
   });
+
+  describe('the class page (#986)', () => {
+    const page = async (o: Owned): Promise<string> => {
+      const res = await fetch(`${BASE_URL}/class/${o.classId}`, { headers: { ...cookie(o.token), ...freshIp() } });
+      expect(res.status).toBe(200);
+      return (await res.text()).replace(/<!-- -->/g, '');
+    };
+    const offersAdd = (html: string) => html.includes('>Add a substitute<');
+    const offersChange = (html: string) => html.includes('>Change<');
+
+    it('offers the control on an open class and on one in progress', async () => {
+      expect(offersAdd(await page(await makeOwned()))).toBe(true);
+      const running = await makeOwned({ status: 'in_progress', startsAt: new Date(Date.now() - 10 * MINUTE) });
+      expect(offersAdd(await page(running))).toBe(true);
+    });
+
+    it('still offers Change 6 days after completion, and only the line after 7', async () => {
+      const inside = await page(await makeOwned({ completedAgoMs: 6 * DAY, substituteName: 'Anna' }));
+      expect(inside).toContain('Substitute: Anna');
+      expect(offersChange(inside)).toBe(true);
+
+      const after = await page(await makeOwned({ completedAgoMs: 8 * DAY, substituteName: 'Anna' }));
+      expect(after).toContain('Substitute: Anna');
+      expect(offersChange(after)).toBe(false);
+
+      const never = await page(await makeOwned({ completedAgoMs: 8 * DAY }));
+      expect(offersAdd(never)).toBe(false);
+    });
+
+    it('shows nothing about a substitute on a cancelled class', async () => {
+      const html = await page(await makeOwned({ cancelled: true }));
+      expect(offersAdd(html)).toBe(false);
+    });
+
+    it('splits a completed class: the share for the substitute, zero for the teacher, and the tick', async () => {
+      // 100.00 billed less the 25.00 room.
+      const html = await page(await makeOwned({ completedAgoMs: DAY, substituteName: 'Anna', totalRevenue: 100 }));
+      expect(html).toMatch(/For Anna<\/span><span[^>]*>€75\.00</);
+      expect(html).toMatch(/Your earnings<\/span><p[^>]*>€0\.00</);
+      expect(html).toContain('>Mark as paid<');
+    });
+
+    it('previews the split in the estimate of an open covered class', async () => {
+      const html = await page(await makeOwned({ substituteName: 'Anna' }));
+      expect(html).toContain('For Anna (estimate)');
+    });
+  });
 });

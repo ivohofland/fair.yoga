@@ -3,6 +3,7 @@ import { formatMoney } from '@/lib/format';
 import { INCOME_TIERS, type IncomeTier } from '@/lib/tiers';
 import { toIncomeTier } from '@/lib/tiers.server';
 import { billAtLeastMinimum } from '@/lib/tier-estimates';
+import { substituteSplitCents } from '@/lib/teacher-earnings';
 import { CHARGED_STATUSES } from '@/lib/registration-status';
 
 /**
@@ -26,9 +27,11 @@ type ClassWithRegistrations = Class & {
 
 interface PricingPreviewProps {
   cls: ClassWithRegistrations;
+  /** Who is teaching instead, when someone is; the estimate then shows the split. */
+  substituteName: string | null;
 }
 
-export function PricingPreview({ cls }: PricingPreviewProps) {
+export function PricingPreview({ cls, substituteName }: PricingPreviewProps) {
   const activeRegistrations = cls.registrations.filter(
     (r) => CHARGED_STATUSES.includes(r.status),
   );
@@ -73,7 +76,8 @@ export function PricingPreview({ cls }: PricingPreviewProps) {
     }
   }
 
-  const estimatedEarnings = earningsCents / 100;
+  const split = substituteName === null ? null : substituteSplitCents(earningsCents);
+  const estimatedEarnings = (split === null ? earningsCents : split.teacherCents) / 100;
   const chargesVat = Number(cls.vatPercent) > 0;
 
   return (
@@ -104,6 +108,12 @@ export function PricingPreview({ cls }: PricingPreviewProps) {
           <div className="min-h-12 py-2 border-b border-border flex justify-between items-center">
             <span className="type-body">VAT</span>
             <span className="tabular-nums text-brown">{formatMoney(vatCents / 100, cls.currency)}</span>
+          </div>
+        )}
+        {split !== null && (
+          <div className="min-h-12 py-2 border-b border-border flex justify-between items-center">
+            <span className="type-body">For {substituteName} (estimate)</span>
+            <span className="type-number">{formatMoney(split.substituteCents / 100, cls.currency)}</span>
           </div>
         )}
         <div className="min-h-12 py-2 border-b border-border flex justify-between items-center">
