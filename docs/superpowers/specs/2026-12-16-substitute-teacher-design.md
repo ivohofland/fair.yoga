@@ -87,9 +87,11 @@ live, it is on the public schedule, and it carries a name.
 
 ## Decisions
 
-Numbered so the plan can cite them. 1–6 are the owner's. 7 onward were
-calls made while writing this; the owner approved them on 2026-12-18, with
-the changes to 8, 10 and 15 written in below.
+Numbered so the plan can cite them. 1–6 are the owner's. 7–17 were calls
+made while writing this; the owner approved them on 2026-12-18, with the
+changes to 8, 10 and 15 written in below. The no-name notification (in 10),
+the locked donation write (in 13), the erasure pass (in 17) and 18 came out
+of the design review that followed.
 
 1. **Studio class:** a Substitute action beside Cancel. Shown on the teacher's
    overview, in the embed and in the feed.
@@ -143,7 +145,13 @@ the changes to 8, 10 and 15 written in below.
     does), not an optional one. Clearing reads as the teacher teaching again.
     From the class's start on, the write tells nobody: during the class the
     students are in the room, and after it the message would be news about
-    something already over. A draft class has nobody to tell.
+    something already over. A draft class has nobody to tell. The stored
+    notification carries no name: its title and body say that a substitute
+    is teaching, or that the teacher is teaching again, and point to the
+    booking. The email reads the entry's current `substituteName` when it is
+    sent, the way `videoLinkForEmail` reads the current link. So a typo fixed
+    a minute later never reaches a student's inbox, a student's data export
+    holds no third person's name, and a year of retention keeps none.
 11. **No new cancellation right.** A student who does not want the substitute
     cancels under the class's ordinary deadline rules, as is usual at
     studios. A free cancellation would also come out of the substitute's
@@ -161,7 +169,11 @@ the changes to 8, 10 and 15 written in below.
     anyone. Offered only when the substitute's share is a known amount above
     zero. A `recordDonationTotal` write that changes the share clears the
     tick in the same transaction, because the amount ticked off is no longer
-    the amount owed.
+    the amount owed. To decide that from current values, `recordDonationTotal`
+    moves under `lockClassRow` and re-reads there, as
+    `claimCorrectionInvitation` in the same file does. The tick reads the
+    share under the same lock. Clearing a tick that is not set, or a share
+    with nothing to tick, answers unchanged.
 14. **A substituted studio class leaves income like a cancelled one,** and its
     name stays writable on a past row, alongside `studentCount` and
     `cancelledAt`, because a teacher corrects it after the fact the same way.
@@ -179,7 +191,18 @@ the changes to 8, 10 and 15 written in below.
     the embed (#960 is still open).
 17. **The name** is trimmed, single-line, 1–60 characters. It is personal data
     about a third person, typed by the teacher: it belongs in the teacher's
-    export and goes with the teacher's erasure.
+    export and goes with the teacher's erasure. Erasure cancels only the
+    classes still ahead, so it clears the name on every entry of the teacher
+    in a pass of its own, both families, the way `clearTeacherClassLinks`
+    clears `videoUrl`. Two copies are outside the app's reach and follow from
+    decisions 1 and 2: a calendar that subscribed to the feed keeps the events
+    it has fetched, and the public schedule cache holds a name for up to its
+    lifetime after a clear.
+18. **Archive and move.** Archiving a template deletes its future unbooked
+    classes, and a substituted one goes with its name. Moving an unbooked
+    class keeps the name, because it is the same class and the substitute
+    agreed to it; the teacher changes or removes it if the new time does not
+    suit them.
 
 ## Design
 
@@ -243,9 +266,20 @@ private to the teacher, so `resolvePaymentBreakdown` is out of scope.
 - **Schedule list:** both card families carry the substitute line and read as
   not-yours-to-teach. Within the design system: text and outline only, no new
   colour, no badge fill that would collide with "fill encodes time".
-- **Class detail, before completion:** Substitute beside Cancel. A sheet with
-  the name field and the preview of decision 12. Once set, the page shows the
-  line with Change and Remove.
+- **Class detail:** a Substitute control while the name is writable
+  (decision 8): `draft`, `open`, `in_progress`, and completed within 7 days.
+  It sits beside Cancel where Cancel is shown, and on its own otherwise.
+  Before completion it opens a sheet with the name field and the preview of
+  decision 12 (the full-class figure fills the empty seats with
+  `DEFAULT_INCOME_TIER`, as `estimateAttendanceSpread` does, and both figures
+  are computed on the server). Once set, the page shows the line with Change
+  and Remove. After the window, the line stays and the controls go.
+- **Before completion, earnings:** the open-class estimate
+  (`pricing-preview.tsx`, "Estimated earnings") shows the split the same way
+  the completed breakdown does.
+- **Completion notice:** the teacher's "Class completed" inbox row and email
+  (`completeClass`, and `donationCompletionNotice` for a donation class) state
+  the teacher's own earnings from the split, with no name.
 - **Class detail, completed:** the payment breakdown gains two lines.
 
   ```
@@ -256,14 +290,19 @@ private to the teacher, so `resolvePaymentBreakdown` is out of scope.
   Your earnings               €   0.00
   ```
 
-  A donation class shows the `For Anna` line once `donationTotal` is recorded.
+  A donation class shows the `For Anna` line once `donationTotal` is recorded,
+  in `DonationsReceivedCard`, which is what a completed donation class
+  renders in place of the payment breakdown.
 - **Studio class detail:** Substitute beside Cancel, name only. No money.
 - **Reporting (`/settings/reporting`):** per decisions 14 and 15. The studio
   query excludes substituted rows where it excludes cancelled ones.
 
 ### Documentation
 
-`CLAUDE.md` (Class Lifecycle, Payment Model), `docs/data-model.md`, and
+`CLAUDE.md` (Class Lifecycle, Payment Model; two sentences become incomplete
+and must name the new field: "Terminal freezes the whole class … except
+`donationTotal`" and "only `studentCount` and `cancelledAt` stay writable"),
+`docs/data-model.md`, and
 `docs/lock-order.md` if the new write adds a lock site. The public API's
 field list wherever v1 is documented.
 
@@ -291,6 +330,12 @@ Test-first, as everywhere. The cases that carry the design:
   is left out of the class and student counts; studio substituted class is
   excluded; a report whose only completed class is substituted is not empty.
 - A past studio row accepts a name and still refuses a gated field beside it.
+- Teacher erasure leaves no name on a completed class, an in-progress class,
+  or a past or today's studio entry.
+- No stored notification of the new type contains the name; its email shows
+  the name current at send time.
+- The completion notice and the open-class estimate state the teacher's own
+  share on a substituted class.
 - e2e: substitute an open class with a booking, see it on `/[slug]`, complete
   it, mark the substitute paid.
 
