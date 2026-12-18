@@ -1,7 +1,7 @@
 import type { Currency, Prisma, PricingMode } from '@/lib/prisma-client';
 import { CURRENCIES, formatMonthLabel } from '@/lib/format';
 import { orZero, totalsByCurrency, type MoneyTotals } from '@/lib/money-totals';
-import { teacherEarningsCents } from '@/lib/teacher-earnings';
+import { substituteSplitCents, teacherEarningsCents } from '@/lib/teacher-earnings';
 import { includedVatCents, vatThousandths } from '@/lib/vat';
 
 export interface ReportClass {
@@ -13,8 +13,11 @@ export interface ReportClass {
   vatTotal: Prisma.Decimal | null;
   donationTotal: Prisma.Decimal | null;
   totalStudents: number | null;
-  calendarEntry: { date: Date };
+  calendarEntry: { date: Date; substituteName: string | null };
 }
+
+/** The columns a class's earnings are computed from. */
+export type ClassEarningsInput = Omit<ReportClass, 'calendarEntry' | 'totalStudents'>;
 
 export interface ReportStudioClass {
   currency: Currency;
@@ -69,8 +72,11 @@ function withUnknown(known: MoneyTotals, unrecorded: readonly Currency[], fallba
   });
 }
 
-/** What one class earned, or null when nothing is known (an unrecorded donation class). */
-export function classEarningsCents(c: ReportClass): number | null {
+/**
+ * What one class earned, whoever taught it, or null when nothing is known (an
+ * unrecorded donation class).
+ */
+export function classEarningsCents(c: ClassEarningsInput): number | null {
   const roomCents = toCents(c.roomCost);
   switch (c.pricingMode) {
     case 'tiered':
@@ -95,6 +101,17 @@ export function classEarningsCents(c: ReportClass): number | null {
   }
 }
 
+const covered = (c: ReportClass): boolean => c.calendarEntry.substituteName !== null;
+
+/**
+ * What the teacher keeps of a class in the report (#986): all of it, or of a
+ * class a substitute taught only the shortfall. Null where nothing is known.
+ */
+function ownEarningsCents(c: ReportClass): number | null {
+  const earnings = classEarningsCents(c);
+  return covered(c) ? (substituteSplitCents(earnings)?.teacherCents ?? null) : earnings;
+}
+
 const studioEarningsCents = (s: ReportStudioClass): number =>
   Math.round((toCents(s.hourlyRate) * s.calendarEntry.durationMinutes) / 60);
 
@@ -106,7 +123,7 @@ export function buildReport(
   // Every figure is a list of per-currency totals: an amount is never added
   // to one in another currency (`money-totals.ts`).
   const known = classes.flatMap((c) => {
-    const cents = classEarningsCents(c);
+    const cents = ownEarningsCents(c);
     return cents === null ? [] : [{ c, currency: c.currency, amount: cents / 100 }];
   });
   const tieredEarnings = known.filter((k) => k.c.pricingMode === 'tiered');
@@ -130,9 +147,12 @@ export function buildReport(
   };
   for (const c of classes) {
     const entry = month(c.calendarEntry.date);
-    entry.classes += 1;
-    entry.students += c.totalStudents ?? 0;
-    const cents = classEarningsCents(c);
+    // A covered class was not taught by this teacher: its money stays, its counts do not.
+    if (!covered(c)) {
+      entry.classes += 1;
+      entry.students += c.totalStudents ?? 0;
+    }
+    const cents = ownEarningsCents(c);
     if (cents === null) entry.unrecorded.push(c.currency);
     else entry.earnings.push({ currency: c.currency, amount: cents / 100 });
   }
@@ -146,7 +166,7 @@ export function buildReport(
   return {
     total: withUnknown(
       totalsByCurrency([...known, ...studioEarnings], fallback),
-      classes.filter((c) => classEarningsCents(c) === null).map((c) => c.currency),
+      classes.filter((c) => ownEarningsCents(c) === null).map((c) => c.currency),
       fallback,
     ),
     tiered: orZero(totalsByCurrency(tieredEarnings, fallback), fallback),
@@ -162,7 +182,7 @@ export function buildReport(
       ),
       fallback,
     ),
-    classCount: classes.length + studio.length,
+    classCount: classes.filter((c) => !covered(c)).length + studio.length,
     // Last six calendar months, newest first
     months: [...byMonth.entries()]
       .sort((a, b) => (a[0] < b[0] ? 1 : -1))
