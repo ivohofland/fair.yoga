@@ -9,7 +9,8 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { createPrismaClient, type Prisma } from '@/lib/prisma-client';
 import { hhmmToTime } from '@/lib/time-of-day';
 import { createClassFixture, slotDate } from '../../tests/class-fixtures';
-import { setClassSubstitute } from './substitute';
+import { recordDonationTotal } from './donations';
+import { setClassSubstitute, setSubstitutePaid } from './substitute';
 
 const prisma = createPrismaClient();
 // Prefixed from this file's own name, so its fixtures cannot collide with a
@@ -89,12 +90,15 @@ describe('substitute writes under the Class row lock (DB, #986)', () => {
   let accountId = '';
   let counter = 0;
 
-  const makeClass = () => {
+  const makeClass = (o: { completedDonation?: boolean } = {}) => {
     counter += 1;
     return createClassFixture(prisma, {
       teacherId, teacherRoomId: null, format: 'online', classType: 'Lock flow',
-      date: slotDate('2099-06-01', counter), startTime: hhmmToTime('18:00'), durationMinutes: 60,
-      roomCost: 0, minRate: 10, targetRate: 20, minStudents: 1, maxStudents: 10, status: 'open',
+      date: slotDate(o.completedDonation ? '2026-06-01' : '2099-06-01', counter),
+      startTime: hhmmToTime('18:00'), durationMinutes: 60, roomCost: 0, minStudents: 1, maxStudents: 10,
+      ...(o.completedDonation
+        ? { minRate: 0, targetRate: 0, status: 'completed' as const, pricingMode: 'donation' as const }
+        : { minRate: 10, targetRate: 20, status: 'open' as const }),
     });
   };
 
@@ -134,5 +138,38 @@ describe('substitute writes under the Class row lock (DB, #986)', () => {
     expect(parked).toBe(true);
     expect(probe).toBe(true);
     expect(result).toMatchObject({ ok: true, outcome: 'applied' });
+  }, 15_000);
+
+  it('recordDonationTotal holds the Class row before the entry, and a paid tick waits behind it', async () => {
+    const cls = await makeClass({ completedDonation: true });
+    const entryId = cls.calendarEntry.id;
+    await prisma.calendarEntry.update({ where: { id: entryId }, data: { substituteName: 'Anna' } });
+    await prisma.class.update({ where: { id: cls.id }, data: { donationTotal: 50 } });
+
+    // While the recording is parked on the entry it holds the class row, so
+    // a tick started now queues behind it and decides from the new total.
+    let tick: ReturnType<typeof setSubstitutePaid> | undefined;
+    let tickSettledWhileParked = true;
+    const { result, parked, probe } = await parkBehind(
+      async (tx) => { await tx.$queryRaw`SELECT id FROM "CalendarEntry" WHERE id = ${entryId} FOR UPDATE`; },
+      () => recordDonationTotal(prisma, teacherId, cls.id, 0),
+      async () => {
+        const locked = await classRowIsLocked(cls.id);
+        let settled = false;
+        tick = setSubstitutePaid(prisma, teacherId, cls.id, true);
+        void tick.then(() => { settled = true; }, () => { settled = true; });
+        await new Promise((r) => setTimeout(r, 150));
+        tickSettledWhileParked = settled;
+        return locked;
+      },
+    );
+
+    expect(parked).toBe(true);
+    expect(probe).toBe(true);
+    expect(tickSettledWhileParked).toBe(false);
+    expect(result).toEqual({ ok: true, outcome: 'applied', donationTotal: 0 });
+    // The tick saw the total the recording committed: nothing is owed on 0.
+    expect(await tick).toEqual({ ok: false, reason: 'no_share' });
+    expect((await prisma.class.findUniqueOrThrow({ where: { id: cls.id } })).substitutePaidAt).toBeNull();
   }, 15_000);
 });
