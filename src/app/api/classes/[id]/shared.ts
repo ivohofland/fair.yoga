@@ -1,5 +1,6 @@
 import { codedRefusal } from '@/lib/api-error-codes';
 import { FINISH_GRACE_MINUTES } from '@/lib/finish-window';
+import { SUBSTITUTE_EDIT_DAYS } from '@/lib/substitute-window';
 
 /**
  * Refusals the doors under this resource draw on, each sentence written once
@@ -33,3 +34,15 @@ export const DONATION_CLASS_REQUIRED = codedRefusal('DONATION_CLASS_REQUIRED', "
 
 /** A door that waits for completion, reached before it. */
 export const CLASS_NOT_COMPLETED = codedRefusal('CLASS_NOT_COMPLETED', 'Record what came in once the class is complete.');
+
+/** A substitute write on a class completed longer ago than the edit window (#986). */
+export const SUBSTITUTE_WINDOW_CLOSED = codedRefusal(
+  'SUBSTITUTE_WINDOW_CLOSED',
+  `The substitute can be changed until ${SUBSTITUTE_EDIT_DAYS} days after the class.`,
+);
+
+/** The paid tick asked for on a class that owes no substitute a known amount above zero (#986). */
+export const SUBSTITUTE_SHARE_REQUIRED = codedRefusal(
+  'SUBSTITUTE_SHARE_REQUIRED',
+  'There is no amount for a substitute to mark as paid on this class.',
+);

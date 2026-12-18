@@ -841,3 +841,58 @@ describe('text parts', () => {
     expect(email.text).toContain('Latest: k: v<1>');
   });
 });
+
+describe('a substitute_changed email names the substitute current at send time (#986)', () => {
+  const set = {
+    type: 'substitute_changed' as const,
+    title: 'Substitute for Hatha',
+    body: 'Hatha on Mon 4 Jan at 18:00: a substitute is teaching this class.',
+    recipientType: 'student' as const,
+  };
+
+  it('swaps the nameless clause for the name it is given', () => {
+    const { html, text } = renderNotificationEmail({ ...set, substituteName: 'Bram' }, 'https://example.test');
+    expect(text).toContain('Hatha on Mon 4 Jan at 18:00: Bram is teaching this class.');
+    expect(text).not.toContain('a substitute is teaching');
+    expect(html).toContain('Bram is teaching this class.');
+    expect(html).toContain('href="https://example.test/bookings"');
+  });
+
+  it('escapes a name that looks like markup', () => {
+    const { html } = renderNotificationEmail(
+      { ...set, substituteName: '<img src=x onerror=alert(1)>' },
+      'https://example.test',
+    );
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt; is teaching this class.');
+  });
+
+  it('keeps the stored sentence when the name has been removed since', () => {
+    for (const substituteName of [null, undefined]) {
+      const { text } = renderNotificationEmail({ ...set, substituteName }, 'https://example.test');
+      expect(text).toContain('a substitute is teaching this class.');
+    }
+  });
+
+  it('puts no name into a row written for a removal', () => {
+    const { text } = renderNotificationEmail(
+      {
+        type: 'substitute_changed',
+        title: 'Hatha: your teacher is teaching again',
+        body: 'Hatha on Mon 4 Jan at 18:00: your teacher is teaching this class again.',
+        recipientType: 'student',
+        substituteName: 'Bram',
+      },
+      'https://example.test',
+    );
+    expect(text).not.toContain('Bram');
+  });
+
+  it('never names anyone in another type', () => {
+    const { text } = renderNotificationEmail(
+      { type: 'class_cancelled', title: 't', body: 'a substitute is teaching this class', recipientType: 'student', substituteName: 'Bram' },
+      'https://example.test',
+    );
+    expect(text).not.toContain('Bram');
+  });
+});
