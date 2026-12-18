@@ -26,6 +26,7 @@ import {
   payPagePath,
 } from './notification-links';
 import { JOIN_CLASS_LABEL, VIDEO_LINK_PENDING_COPY } from './class-location';
+import { SUBSTITUTE_TEACHING_COPY, substituteSentence } from './substitute-copy';
 import { logDegraded } from './degradation';
 import { isValidTimeZone } from './iana-timezone';
 
@@ -243,6 +244,12 @@ export interface NotificationEmailInput {
    * of a link-bearing type.
    */
   videoLink?: string | null;
+  /**
+   * The entry's substitute as it stands at send time
+   * (`substituteNameForEmail`). A student's `substitute_changed` email names
+   * them in place of the row's nameless clause.
+   */
+  substituteName?: string | null;
 }
 
 /**
@@ -310,9 +317,15 @@ export function renderNotificationEmail(
     && VIDEO_LINK_EMAIL_TYPES.has(notification.type);
   // The pending sentence was written when the class had no link; beside a
   // Join button it would contradict it.
-  const body = showsJoinButton
+  const linkedBody = showsJoinButton
     ? notification.body.replace(` ${VIDEO_LINK_PENDING_COPY}`, '')
     : notification.body;
+  // A row written for a removal carries no such clause, so a name set again
+  // since is not put into a message that says the teacher is back.
+  const body =
+    notification.type === 'substitute_changed' && notification.recipientType !== 'teacher' && notification.substituteName
+      ? linkedBody.replace(SUBSTITUTE_TEACHING_COPY, substituteSentence(notification.substituteName))
+      : linkedBody;
   const blocks: EmailBlock[] = [
     { kind: 'paragraph', tone: 'intro', lines: [intro] },
     { kind: 'paragraph', lines: [body] },
