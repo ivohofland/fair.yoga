@@ -142,13 +142,13 @@ number to weigh against the erasure's flat `{ timeout: 20_000 }` budget.
 ## Ordering WITHIN `Class`
 
 The list above orders the *tables*. It says nothing about the order of two rows
-of the SAME table, and `Class` is the one table where that matters: **seven**
+of the SAME table, and `Class` is the one table where that matters: **eight**
 sites lock more than one `Class` row inside a single transaction, and two of
 them taking the same pair in opposite sequences is an AB-BA cycle exactly like
 any cross-table one.
 
-Re-derived on 2026-10-25 by `grep -rn 'lockClassRowsOrdered(' src --include='*.ts' | grep -v '\.test\.ts' | grep -vE ':[0-9]+: *(//|\*)'` — the
-helper's definition plus seven callers — rather than incremented, because a
+Re-derived on 2026-12-18 by `grep -rn 'lockClassRowsOrdered(' src --include='*.ts' | grep -v '\.test\.ts' | grep -vE ':[0-9]+: *(//|\*)'` — the
+helper's definition plus eight callers (the eighth is `clearTeacherSubstituteNames`, #986) — rather than incremented, because a
 count stays plausible while its membership moves. A test holds the other half
 (#464):
 `src/lib/db-locks-verdict-census.test.ts` requires every production call site
@@ -218,8 +218,8 @@ Three things take both, and all three take them in this order:
   snapshot (`EvalPlanQual` re-fetches locked rows only). Measured 6/6 during
   stage A.
 - **`lockClassRowsOrdered` with `entries: true`** — every `Class` row first,
-  ascending by `c.id`; then their entries, ascending by `e.id`. Two of its
-  callers pass the flag (the callers are re-derived under "Ordering WITHIN
+  ascending by `c.id`; then their entries, ascending by `e.id`. Three of its
+  callers pass the flag (`grep -rn 'entries: true' src --include='*.ts' | grep -v '\.test\.ts'`, minus comment lines) (the callers are re-derived under "Ordering WITHIN
   `Class`" above); each carries its own written verdict at the call site.
 - **`class_sync_entry_completed`**, the trigger function that stamps
   `CalendarEntry.classCompletedAt`. Two triggers fire it — `AFTER UPDATE OF
@@ -403,6 +403,47 @@ constraint is `CalendarEntry_teacher_slot_excl` and the statements that join
 that wait chain are entry writes, not `Class` writes — so the rows it orders
 are one hop from the ones this section is about.
 
+### The substitute name and its paid tick (#986)
+
+`CalendarEntry.substituteName` is an entry column and `Class.substitutePaidAt`
+a class column, so the own-class writers of either touch the pair and take it
+in this section's order:
+
+- `setClassSubstitute` and `setSubstitutePaid` (`services/substitute.ts`) open
+  with `lockClassRow` and re-read under it. The first writes the entry's name
+  and, where one is set, clears the class's tick; the second reads the name
+  and the earnings and writes the tick. `setClassSubstitute` writes its
+  student notifications in the same transaction, after both locks.
+- `recordDonationTotal` (`services/donations.ts`) takes `lockClassRow` before
+  it writes `Class.donationTotal`, because whether it clears the tick is
+  decided from the name and the total it reads there.
+  `src/services/substitute-lock-order.test.ts` holds the entry row on a second
+  connection and shows each of these waiting with `Class` already taken.
+- The cancel doors write `substituteName: null` in the statement that writes
+  `cancelledAt`, so they add no lock ("`CalendarEntry → Class` is backward"
+  below lists them).
+- `clearTeacherSubstituteNames` (`services/gdpr.ts`) runs after a teacher's
+  erasure has committed, in a transaction of its own:
+  `lockClassRowsOrdered` with `entries: true`, then one `updateMany` over
+  those entries. It runs only after commit, never before, because a name on a
+  completed class decides how that class's earnings split.
+
+The studio family has no class row to order against. `PUT
+/api/studio-classes/[id]` writes a name through the entry `updateMany` its
+other fields use, guarded on `cancelledAt IS NULL`, and
+`clearTeacherSubstituteNames` clears studio entries in one `updateMany` that
+touches no `StudioClass` row.
+
+Re-derive the writers with:
+
+    grep -rnE "data: \{.*substituteName|\{ substituteName(: null)? \}" --include="*.ts" src/services src/app/api | grep -v '\.test\.'
+
+which returned 9 lines on 2026-12-18: one in `substitute.ts`, three cancel
+writes (the cancel route, `autoCancelClasses`, the erasure's class loop), the
+erasure's studio cancel, the two statements of `clearTeacherSubstituteNames`,
+and the studio PUT's spread, which is two lines of one statement
+(`1 + 3 + 1 + 2 + 2 = 9` lines, 8 statements).
+
 ## Ordering BETWEEN `StudioClass` and its `CalendarEntry` (#327)
 
 **`CalendarEntry` first, then `StudioClass`. Always — and that is the OPPOSITE
@@ -410,9 +451,9 @@ of the section above.** Read that as a fact about the two families rather than
 as an inconsistency to tidy: the direction is not free in either family, and
 each is pinned by something that cannot move.
 
-The class family is pinned by `lockClassRow`. Ten callers take a `Class` row
+The class family is pinned by `lockClassRow`. Its callers take a `Class` row
 lock because `Class` is the entity they are operating on, and the entry lock
-follows; re-deciding that would re-decide all ten.
+follows; re-deciding that would re-decide every one of them.
 
 The studio family is pinned by its CASCADES. Two of its three writers of the
 pair delete the entry and let `ON DELETE CASCADE` take the child —
@@ -3766,7 +3807,9 @@ mentioning `.catch()` with no call site, which the post-commit diagnostic in
   allowed to throw, so a `55P03` there reaches `DELETE /api/account` as a
   retryable 503 while the session still lives; and after commit, over every
   class, as a backstop for a class that became terminal in between, logged
-  rather than thrown because nothing can retry it. Writing them inside the
+  rather than thrown because nothing can retry it. The substitute names
+  (#986) follow it after commit, in `clearTeacherSubstituteNames`: see "The
+  substitute name and its paid tick" above. Writing them inside the
   erasure would have been a second ordered `Class` lock after the first,
   taking a lower id after a higher one: a cycle with any ascending locker,
   such as `deleteStudentAccount`'s pre-lock, that holds a completed class of
@@ -4312,19 +4355,19 @@ That is the case for every regular-entry `cancelledAt` writer in `src/`:
 
 | writer | `Class` lock | entry write |
 |---|---|---|
-| `POST /api/classes/[id]/cancel` | `:73` `lockClassRow` | `:84` |
-| `autoCancelClasses` (`class-transitions.ts`) | `:410` `lockClassRow` | `:499` |
-| `deleteTeacherAccount` erasure (`gdpr.ts`) | `:1349` `lockClassRowsOrdered` | `:1438` |
-| `deleteTeacherAccount` studio cancel (`gdpr.ts:1521`) | — | `kind: 'studio'`; no `Class` child, so no counterpart lock is needed |
-| `PUT /api/studio-classes/[id]` (`route.ts:185-191`) | — | `kind: 'studio'`; no `Class` child, so no counterpart lock is needed |
+| `POST /api/classes/[id]/cancel` | `:73` `lockClassRow` | `:87` |
+| `autoCancelClasses` (`class-transitions.ts`) | `:410` `lockClassRow` | `:501` |
+| `deleteTeacherAccount` erasure (`gdpr.ts`) | `:1419` `lockClassRowsOrdered` | `:1510` |
+| `deleteTeacherAccount` studio cancel (`gdpr.ts:1603`) | — | `kind: 'studio'`; no `Class` child, so no counterpart lock is needed |
+| `PUT /api/studio-classes/[id]` (`route.ts:187-198`) | — | `kind: 'studio'`; no `Class` child, so no counterpart lock is needed |
 
 Re-derive the writer set with:
 
     grep -rn "cancelledAt: new Date()" --include="*.ts" src/ | grep -v '\.test\.'
 
-which returned 5 lines on 2026-10-14. One writes `Registration.cancelledAt` —
+which returned 5 lines on 2026-12-18. One writes `Registration.cancelledAt` —
 a different column on a different table — in `deleteStudentAccount`
-(`gdpr.ts:689`). `5 − 1 = 4`, the FIRST four rows of the table above — this
+(`gdpr.ts:741`). `5 − 1 = 4`, the FIRST four rows of the table above — this
 command cannot find the fifth. The subtraction has to be done by READING each
 hit rather than by path alone: that `gdpr.ts` statement writes a
 `Registration` while *filtering* on `calendarEntry: { cancelledAt: null }`, so
@@ -4337,7 +4380,7 @@ This command is scoped to the literal call shape `cancelledAt: new Date()` —
 an unconditional cancel — because that is the shape every regular-entry writer
 takes (a regular entry, once cancelled, can never be un-cancelled:
 `entry_terminal_liveness_guard` below refuses the reverse write), and it
-happens to also be `gdpr.ts:1521`'s studio shape. `PUT /api/studio-classes/[id]`
+happens to also be `gdpr.ts:1603`'s studio shape. `PUT /api/studio-classes/[id]`
 does not share it: a studio cancellation is reversible, so its write is a
 ternary that can set `cancelledAt` to either `new Date(…)` or `null` in the
 same statement, and the literal grep above does not match it — it is found
@@ -4346,7 +4389,7 @@ only by the wider
     grep -rn "cancelledAt:" --include="*.ts" src/ | grep -v '\.test\.' | grep -v "cancelledAt: null"
 
 That row is in the table above by reading, not by the narrower command, as
-the `gdpr.ts:1521` studio row is. Its safety argument is
+the `gdpr.ts:1603` studio row is. Its safety argument is
 identical to that row's: `kind: 'studio'`, no `Class` child, so the cascade
 this section is about cannot fire from it regardless of direction.
 
