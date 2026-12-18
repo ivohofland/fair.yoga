@@ -1,8 +1,10 @@
-import type { Prisma, PrismaClient } from '@/lib/prisma-client';
+import { Prisma, type PrismaClient } from '@/lib/prisma-client';
 import { lockClassRow } from '@/lib/db-locks';
 import { DONATION_INVITED_STATUSES } from '@/lib/registration-status';
 import { formatDayHeader } from '@/lib/format';
 import { timeToHHmm } from '@/lib/time-of-day';
+import { classEarningsCents } from '@/lib/reporting';
+import { substituteSplitCents } from '@/lib/teacher-earnings';
 import { createBulkNotifications, type CreateNotificationInput } from '@/services/notifications';
 
 export type InvitedRow = { id: string; studentId: string };
@@ -146,9 +148,13 @@ const toCents = (v: number | null): number | null => (v === null ? null : Math.r
  * Records, replaces or clears (`null`) what a donation class took in (#912).
  * `teacherId` is matched against the class's teacher.
  *
- * Reads the refusals in order ownership, cancelled, mode, completed, and
- * repeats them in the write's WHERE. One re-read on a miss; a second miss
- * throws.
+ * Ownership is answered first, before any lock. The rest is decided from a
+ * re-read under `lockClassRow`, in the order cancelled, mode, completed, then
+ * the unchanged answer. The lock is what lets the write also judge the
+ * substitute's paid tick (#986): the share depends on the stored total and on
+ * the entry's name, and `setSubstitutePaid` reads both under the same lock. A
+ * total that moves the share clears the tick, because the amount ticked off
+ * is no longer the amount owed.
  */
 export async function recordDonationTotal(
   db: PrismaClient,
@@ -157,18 +163,32 @@ export async function recordDonationTotal(
   amount: number | null,
 ): Promise<RecordDonationTotalResult> {
   const wanted = toCents(amount);
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    const cls = await db.class.findUnique({
+  const owner = await db.class.findUnique({
+    where: { id: classId },
+    select: { calendarEntry: { select: { teacherId: true } } },
+  });
+  if (!owner) return { ok: false, reason: 'not_found' };
+  if (owner.calendarEntry.teacherId !== teacherId) return { ok: false, reason: 'forbidden' };
+
+  return db.$transaction(async (tx): Promise<RecordDonationTotalResult> => {
+    await lockClassRow(tx, classId);
+    const cls = await tx.class.findUnique({
       where: { id: classId },
       select: {
         status: true,
+        substitutePaidAt: true,
+        currency: true,
         pricingMode: true,
+        roomCost: true,
+        vatPercent: true,
+        totalRevenue: true,
+        vatTotal: true,
         donationTotal: true,
-        calendarEntry: { select: { teacherId: true, cancelledAt: true } },
+        totalStudents: true,
+        calendarEntry: { select: { date: true, cancelledAt: true } },
       },
     });
     if (!cls) return { ok: false, reason: 'not_found' };
-    if (cls.calendarEntry.teacherId !== teacherId) return { ok: false, reason: 'forbidden' };
     if (cls.calendarEntry.cancelledAt !== null) return { ok: false, reason: 'cancelled' };
     switch (cls.pricingMode) {
       case 'tiered':
@@ -185,18 +205,17 @@ export async function recordDonationTotal(
     if (wanted === stored) {
       return { ok: true, outcome: 'unchanged', donationTotal: stored === null ? null : stored / 100 };
     }
-    const written = await db.class.updateMany({
-      where: {
-        id: classId,
-        status: 'completed',
-        pricingMode: 'donation',
-        calendarEntry: { teacherId, cancelledAt: null },
+
+    const donationTotal = wanted === null ? null : new Prisma.Decimal(wanted).div(100);
+    const shareBefore = substituteSplitCents(classEarningsCents(cls))?.substituteCents ?? null;
+    const shareAfter = substituteSplitCents(classEarningsCents({ ...cls, donationTotal }))?.substituteCents ?? null;
+    await tx.class.update({
+      where: { id: classId },
+      data: {
+        donationTotal,
+        ...(cls.substitutePaidAt !== null && shareBefore !== shareAfter ? { substitutePaidAt: null } : {}),
       },
-      data: { donationTotal: wanted === null ? null : wanted / 100 },
     });
-    if (written.count > 0) {
-      return { ok: true, outcome: 'applied', donationTotal: wanted === null ? null : wanted / 100 };
-    }
-  }
-  throw new Error(`recordDonationTotal: write matched no row twice for class ${classId}`);
+    return { ok: true, outcome: 'applied', donationTotal: wanted === null ? null : wanted / 100 };
+  });
 }
