@@ -33,7 +33,7 @@ test.describe('Substitute teacher — name, notice, split and report', () => {
   const classIds: string[] = [];
   let coveredId = '';
   let coveredEntryId = '';
-  let laterId = '';
+  let completeUnnamed: () => Promise<string> = async () => '';
   let studentToken = '';
   let teacherToken = '';
 
@@ -104,15 +104,24 @@ test.describe('Substitute teacher — name, notice, split and report', () => {
     const covered = await createClassFixture(prisma, { ...own, classType: COVERED, date: day(7), status: 'open' });
     coveredId = covered.id;
     coveredEntryId = covered.calendarEntry.id;
-    // Already under way, in the past, so it can be finished without a name.
-    const later = await createClassFixture(prisma, { ...own, classType: LATER, date: day(-1), status: 'in_progress' });
-    laterId = later.id;
-    classIds.push(coveredId, laterId);
-    for (const classId of classIds) {
-      await prisma.registration.create({
-        data: { classId, studentId: student.id, tierAtBooking: 3, status: 'registered' },
+    classIds.push(coveredId);
+    await prisma.registration.create({
+      data: { classId: coveredId, studentId: student.id, tierAtBooking: 3, status: 'registered' },
+    });
+    // Completed without a name, yesterday. Created by `completeUnnamed` only
+    // when the test reaches it: the report is read before then, and a class
+    // left `in_progress` in the past would be finished by the server's own
+    // sweep at a moment the test does not choose.
+    completeUnnamed = async () => {
+      const later = await createClassFixture(prisma, {
+        ...own, classType: LATER, date: day(-1), status: 'completed', totalRevenue: 15, vatTotal: 0, totalStudents: 1,
       });
-    }
+      classIds.push(later.id);
+      await prisma.registration.create({
+        data: { classId: later.id, studentId: student.id, tierAtBooking: 3, status: 'attended', price: 15 },
+      });
+      return later.id;
+    };
 
     // `next dev` compiles each route on first request; warm the ones this test crosses.
     for (const [path, token] of [
@@ -200,9 +209,10 @@ test.describe('Substitute teacher — name, notice, split and report', () => {
     await page.goto('/settings/reporting');
     await expect(page.getByText('0 classes · 0 students reached')).toBeVisible();
 
-    // A class that completed unnamed is named afterwards, in one step, and ticked off.
-    const finished = await request.post(`/api/classes/${laterId}/complete`, { headers: cookie(teacherToken) });
-    expect(finished.ok()).toBe(true);
+    // A class that completed unnamed counts until it is named, which takes one step, and is ticked off.
+    const laterId = await completeUnnamed();
+    await page.goto('/settings/reporting');
+    await expect(page.getByText('1 classes · 1 student reached')).toBeVisible();
     await page.goto(`/class/${laterId}`);
     await page.getByRole('button', { name: 'Add a substitute' }).click();
     await page.getByLabel("Substitute's name").fill('Bram');
