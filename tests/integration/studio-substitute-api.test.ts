@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { BASE_URL, cookie, freshIp, uniqueSuffix, seedSession } from '../helpers';
+import { expectRefusal } from '../api-assertions';
 import { createStudioClassFixture, slotDate } from '../class-fixtures';
+import { raceBehindHolder } from '../holder-race';
 import { hhmmToTime } from '@/lib/time-of-day';
 import { startOfLocalDay } from '@/lib/timezone';
 import { createPrismaClient } from '@/lib/prisma-client';
@@ -77,5 +79,87 @@ describe('substitute on a studio class (#986)', () => {
     const entry = await entryOf(s);
     expect(entry.cancelledAt).not.toBeNull();
     expect(entry.substituteName).toBeNull();
+  });
+
+  const ok = async (res: Response): Promise<{ substituteName: string | null; cancelledAt: string | null }> => {
+    expect(res.status).toBe(200);
+    return ((await res.json()) as { data: { substituteName: string | null; cancelledAt: string | null } }).data;
+  };
+
+  it('a future class: set, change and clear', async () => {
+    const s = await makeStudio('future');
+    expect((await ok(await put(s.id, { substituteName: '  Anna ' }))).substituteName).toBe('Anna');
+    expect((await entryOf(s)).substituteName).toBe('Anna');
+    expect((await ok(await put(s.id, { substituteName: 'Bram' }))).substituteName).toBe('Bram');
+    expect((await ok(await put(s.id, { substituteName: '' }))).substituteName).toBeNull();
+    expect((await entryOf(s)).substituteName).toBeNull();
+    await put(s.id, { substituteName: 'Anna' });
+    expect((await ok(await put(s.id, { substituteName: null }))).substituteName).toBeNull();
+  });
+
+  it('GET carries the name', async () => {
+    const s = await makeStudio('future', { substituteName: 'Anna' });
+    const res = await fetch(`${BASE_URL}/api/studio-classes/${s.id}`, { headers: { ...cookie(token), ...freshIp() } });
+    expect(((await res.json()) as { data: { substituteName: string | null } }).data.substituteName).toBe('Anna');
+  });
+
+  it('a past class, an income record, still accepts a name', async () => {
+    const s = await makeStudio('past');
+    expect((await ok(await put(s.id, { substituteName: 'Anna' }))).substituteName).toBe('Anna');
+    expect((await ok(await put(s.id, { substituteName: 'Bram', studentCount: 7 }))).substituteName).toBe('Bram');
+  });
+
+  it('a past class refuses the whole body when a gated field rides beside the name', async () => {
+    const s = await makeStudio('past');
+    await expectRefusal(await put(s.id, { substituteName: 'Anna', location: 'Elsewhere' }), 'STUDIO_CLASS_INCOME_RECORD');
+    expect((await entryOf(s)).substituteName).toBeNull();
+  });
+
+  it('refuses a name that is too long, or spans lines', async () => {
+    const s = await makeStudio('future');
+    expect((await put(s.id, { substituteName: 'a'.repeat(61) })).status).toBe(400);
+    expect((await put(s.id, { substituteName: 'An\nna' })).status).toBe(400);
+    expect((await entryOf(s)).substituteName).toBeNull();
+  });
+
+  it('a cancelled class refuses a name with the code, and accepts clearing one it does not have', async () => {
+    const s = await makeStudio('future', { cancelled: true });
+    await expectRefusal(await put(s.id, { substituteName: 'Anna' }), 'CLASS_CANCELLED');
+    expect((await entryOf(s)).substituteName).toBeNull();
+    expect((await ok(await put(s.id, { substituteName: null }))).substituteName).toBeNull();
+  });
+
+  it('one body that restores and names is accepted, because the class ends live', async () => {
+    const s = await makeStudio('future', { cancelled: true });
+    const data = await ok(await put(s.id, { cancelledAt: null, substituteName: 'Anna' }));
+    expect(data).toMatchObject({ cancelledAt: null, substituteName: 'Anna' });
+  });
+
+  it('one body that cancels and names is refused, and neither is written', async () => {
+    const s = await makeStudio('future');
+    await expectRefusal(
+      await put(s.id, { cancelledAt: new Date().toISOString(), substituteName: 'Anna' }),
+      'CLASS_CANCELLED',
+    );
+    const entry = await entryOf(s);
+    expect(entry.cancelledAt).toBeNull();
+    expect(entry.substituteName).toBeNull();
+  });
+
+  it('a name written while a cancellation commits answers the coded refusal, not a 500', async () => {
+    const s = await makeStudio('future');
+    const { result, parked } = await raceBehindHolder(
+      async (tx) => { await tx.calendarEntry.update({ where: { id: s.entryId }, data: { cancelledAt: new Date() } }); },
+      () => put(s.id, { substituteName: 'Anna' }),
+    );
+    expect(parked).toBe(true);
+    await expectRefusal(result, 'CLASS_CANCELLED');
+    const entry = await entryOf(s);
+    expect(entry.cancelledAt).not.toBeNull();
+    expect(entry.substituteName).toBeNull();
+  });
+
+  it('no studio write told anyone anything', async () => {
+    expect(await prisma.notification.count({ where: { recipientId: teacherId } })).toBe(0);
   });
 });

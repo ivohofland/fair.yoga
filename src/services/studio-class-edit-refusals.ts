@@ -19,12 +19,12 @@ import { codedRefusal, type CodedRefusal } from '@/lib/api-error-codes';
  * rather than letting it be hand-typed beside it, and `CodedRefusal` keeps
  * `code` narrow per member rather than widened to the whole union.
  */
-export type StudioClassEditRefusal = 'income_record' | 'generated_date' | 'past_date';
+export type StudioClassEditRefusal = 'income_record' | 'generated_date' | 'past_date' | 'cancelled_substitute';
 
 export const STUDIO_CLASS_EDIT_REFUSALS = {
   income_record: codedRefusal(
     'STUDIO_CLASS_INCOME_RECORD',
-    'This class is in the past, so only its student count and cancellation can still change.',
+    'This class is in the past, so only its student count, substitute and cancellation can still change.',
   ),
   generated_date: codedRefusal(
     'STUDIO_CLASS_GENERATED_DATE',
@@ -40,5 +40,10 @@ export const STUDIO_CLASS_EDIT_REFUSALS = {
   past_date: codedRefusal(
     'STUDIO_CLASS_PAST_DATE',
     'A class cannot move to a date in the past — it would become an income record and could not be edited again. Log a separate class on that date instead.',
+  ),
+  /** A substitute named on a class that is, or would end, cancelled (#986). */
+  cancelled_substitute: codedRefusal(
+    'CLASS_CANCELLED',
+    'A cancelled class cannot have a substitute. Restore the class first.',
   ),
 } as const satisfies Record<StudioClassEditRefusal, CodedRefusal>;
