@@ -61,6 +61,7 @@ export const GET = withErrorHandler(async (
     startTime: timeToHHmm(calendarEntry.startTime),
     durationMinutes: calendarEntry.durationMinutes,
     cancelledAt: calendarEntry.cancelledAt,
+    substituteName: calendarEntry.substituteName,
     scheduleRuleId: calendarEntry.scheduleRuleId,
     template,
   });
@@ -90,8 +91,8 @@ export const PUT = withErrorHandler(async (
     return respondError('No valid fields to update', 400);
   }
 
-  // The editability verdict (issue 276, D1): past ⇒ income record (only the
-  // student count and the cancellation remain writable); `date` moves only on
+  // The editability verdict (issue 276, D1): past ⇒ income record (only what
+  // the destructure below takes out of `gated` stays writable); `date` moves only on
   // a manual row that is not an income record. A fresh two-field literal, not
   // `studioClass` — the predicate is handed only what it may read.
   //
@@ -108,10 +109,11 @@ export const PUT = withErrorHandler(async (
     session.defaultTimezone,
   );
 
-  const { cancelledAt, studentCount, date: dateString, ...gated } = parsed.data;
+  const { cancelledAt, studentCount, substituteName, date: dateString, ...gated } = parsed.data;
 
-  // Gate 1 — the past freezes the schedule. `studentCount` and `cancelledAt`
-  // are destructured above and so never sit in `gated`; anything else present
+  // Gate 1 — the past freezes the schedule. `studentCount`, `cancelledAt` and
+  // `substituteName` (#986: who covered a class is corrected after the fact
+  // the way its count is) are destructured above and so never sit in `gated`; anything else present
   // refuses the WHOLE request, so a count smuggled into the same body cannot
   // partially apply. `.strict()` makes `Object.keys(gated)` total: every key
   // the client sent is either in this destructure or in `gated`.
@@ -190,10 +192,19 @@ export const PUT = withErrorHandler(async (
             : null,
         }
       : {}),
+    ...(substituteName !== undefined ? { substituteName } : {}),
     // A cancelled entry carries no substitute
     // (`CalendarEntry_not_cancelled_and_substituted`).
     ...(cancelledAt ? { substituteName: null } : {}),
   };
+
+  // A substitute and a cancellation exclude each other (#986). One body that
+  // asks for both is refused here; a name for a row another request is
+  // cancelling is refused inside the transaction below.
+  const names = substituteName !== undefined && substituteName !== null;
+  if (names && cancelledAt) {
+    return respondRefusal(STUDIO_CLASS_EDIT_REFUSALS.cancelled_substitute);
+  }
 
   // `CalendarEntry_teacher_slot_excl` is `EXCLUDE USING gist ("teacherId"
   // WITH =, span WITH &&) WHERE ("cancelledAt" IS NULL)` (#327). FOUR writes
@@ -234,14 +245,37 @@ export const PUT = withErrorHandler(async (
     // entry lock alone and no ordering question arises for it. The order below
     // matters for the body that touches both.
     const updated = await prisma.$transaction(async (tx) => {
-      const entry = await tx.calendarEntry.update({
-        where: { id: studioClass.calendarEntryId },
-        data: entryData,
-      });
+      // A name on a row this body does not also restore is written only
+      // while the row is live, and that is asked in the write's own WHERE,
+      // not of the read above: a cancellation committing in between makes the
+      // statement wait and then match nothing, which is a refusal rather than
+      // the CHECK's 500.
+      if (names && cancelledAt === undefined) {
+        const written = await tx.calendarEntry.updateMany({
+          where: { id: studioClass.calendarEntryId, cancelledAt: null },
+          data: entryData,
+        });
+        if (written.count === 0) return null;
+      }
+      const entry = names && cancelledAt === undefined
+        ? await tx.calendarEntry.findUniqueOrThrow({ where: { id: studioClass.calendarEntryId } })
+        : await tx.calendarEntry.update({
+            where: { id: studioClass.calendarEntryId },
+            data: entryData,
+          });
       await tx.studioClass.update({ where: { id }, data: studioData });
       const sc = await tx.studioClass.findUniqueOrThrow({ where: { id } });
       return { ...sc, entry };
     });
+    if (updated === null) {
+      // Matched nothing: cancelled, or removed, since this handler's read.
+      const still = await prisma.calendarEntry.findUnique({
+        where: { id: studioClass.calendarEntryId },
+        select: { id: true },
+      });
+      if (!still) return respondError('Studio class not found', 404, 'NOT_FOUND');
+      return respondRefusal(STUDIO_CLASS_EDIT_REFUSALS.cancelled_substitute);
+    }
     const { entry, ...sc } = updated;
     return respondOk({
       ...sc,
@@ -251,6 +285,7 @@ export const PUT = withErrorHandler(async (
       startTime: timeToHHmm(entry.startTime),
       durationMinutes: entry.durationMinutes,
       cancelledAt: entry.cancelledAt,
+      substituteName: entry.substituteName,
     });
   } catch (err) {
     if (isExclusionConflictOn(err, 'CalendarEntry_teacher_slot_excl')) {

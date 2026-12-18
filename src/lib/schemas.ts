@@ -856,6 +856,7 @@ export const updateStudioClassSchema = z.object({
   hourlyRate: moneyField().optional(),
   bookingUrl: bookingUrlField(),
   cancelledAt: z.string().datetime().nullable().optional(),
+  substituteName: substituteNameField().optional(),
 }).strict();
 
 // ============================================================================
