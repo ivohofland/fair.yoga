@@ -5,16 +5,24 @@ import { ShareBookingLink } from '@/components/class/share-booking-link';
 import { RefreshAt } from '@/components/class/refresh-at';
 import { DonationsReceivedCard } from '@/components/class/donations-received-card';
 import { PaymentChecklist } from '@/components/class/payment-checklist';
+import { SubstituteControl } from '@/components/class/substitute-control';
 
-const { requireTeacherSession, findUnique, waitlistCount } = vi.hoisted(() => ({
+const { requireTeacherSession, findUnique, waitlistCount, toldRegistrations, toldWaiting } = vi.hoisted(() => ({
   requireTeacherSession: vi.fn(),
   findUnique: vi.fn(),
   waitlistCount: vi.fn(async () => 0),
+  // Who a substitute change would tell (`countSubstituteNoticeRecipients`).
+  toldRegistrations: vi.fn(async (): Promise<{ studentId: string }[]> => []),
+  toldWaiting: vi.fn(async (): Promise<{ studentId: string }[]> => []),
 }));
 
 vi.mock('@/lib/session', () => ({ requireTeacherSession }));
 vi.mock('@/lib/db', () => ({
-  prisma: { class: { findUnique }, waitlistEntry: { count: waitlistCount } },
+  prisma: {
+    class: { findUnique },
+    registration: { findMany: toldRegistrations },
+    waitlistEntry: { count: waitlistCount, findMany: toldWaiting },
+  },
 }));
 
 import ClassDetailPage from './page';
@@ -36,6 +44,8 @@ describe('ClassDetailPage', () => {
       calendarEntry: {
         teacherId: 'teacher-1',
         cancelledAt: null,
+        substituteName: null,
+        classCompletedAt: null,
         classType: 'Hatha',
         date: new Date('2026-01-05T00:00:00Z'),
         startTime: new Date('1970-01-01T10:00:00Z'),
@@ -68,6 +78,8 @@ describe('ClassDetailPage', () => {
       calendarEntry: {
         teacherId: 'teacher-1',
         cancelledAt: null,
+        substituteName: null,
+        classCompletedAt: null,
         classType: 'Hatha',
         date: new Date(`${date}T00:00:00Z`),
         startTime: new Date('1970-01-01T10:00:00Z'),
@@ -85,6 +97,28 @@ describe('ClassDetailPage', () => {
         captions: elements.filter((el) => el.props && (el.props as { children?: unknown }).children === 'Publish to share the link'),
       };
     };
+
+    it('hands the substitute control the count a save would tell, only while the class is open and ahead (#986)', async () => {
+      requireTeacherSession.mockResolvedValue(session);
+      toldRegistrations.mockResolvedValue([{ studentId: 's-1' }, { studentId: 's-2' }]);
+      toldWaiting.mockResolvedValue([{ studentId: 's-2' }, { studentId: 's-3' }]);
+      const control = async () => {
+        const tree = await ClassDetailPage({ params: Promise.resolve({ id: 'c-7' }) });
+        return [...elementsOf(tree)].find((el) => el.type === SubstituteControl)?.props;
+      };
+
+      findUnique.mockResolvedValue(classOn('open', '2099-01-05'));
+      expect(await control()).toMatchObject({ classId: 'c-7', substituteName: null, tellCount: 3 });
+
+      // Started long ago: a save tells nobody, so it needs no second step.
+      findUnique.mockResolvedValue(classOn('in_progress', '2026-01-05'));
+      expect(await control()).toMatchObject({ tellCount: 0 });
+      findUnique.mockResolvedValue(classOn('draft', '2099-01-05'));
+      expect(await control()).toMatchObject({ tellCount: 0 });
+
+      toldRegistrations.mockResolvedValue([]);
+      toldWaiting.mockResolvedValue([]);
+    });
 
     it('offers the class booking link on an open class that has not started', async () => {
       requireTeacherSession.mockResolvedValue(session);
@@ -140,6 +174,8 @@ describe('ClassDetailPage', () => {
       calendarEntry: {
         teacherId: 'teacher-1',
         cancelledAt: null,
+        substituteName: null,
+        classCompletedAt: null,
         classType: 'Hatha',
         date: new Date('2026-01-05T00:00:00Z'),
         startTime: new Date('1970-01-01T10:00:00Z'),
