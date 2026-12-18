@@ -15,7 +15,8 @@
 - `substituteName` is trimmed, single-line, 1–60 characters (D17). `''` and whitespace-only mean clear. A newline or other control character is refused, not stripped.
 - `CHECK ("cancelledAt" IS NULL OR "substituteName" IS NULL)` on `CalendarEntry` (D9). Every writer that sets `cancelledAt` sets `substituteName: null` in the same statement.
 - Own class editability (D8): writable while `draft`, `open` or `in_progress` and not cancelled, and while `completed` with `classCompletedAt` no more than 7 days ago. Name the window once, `SUBSTITUTE_EDIT_DAYS = 7`, in the service module.
-- Student notification (D10): only when the class's start instant is still ahead at the write, to students with an active registration and to waiting students, in the write's transaction. Essential type. Never after the start, never on a draft.
+- Student notification (D10): only when the class's start instant is still ahead at the write, to students with an active registration and to waiting students, in the write's transaction. Essential type. Never after the start, never on a draft. The stored title and body carry no name; the email reads the entry's current `substituteName` at send time, as `videoLinkForEmail` does in `src/services/email-fallback.ts`.
+- Teacher erasure clears `substituteName` on every entry of the teacher, both families, in its own pass (D17). Task 3's cancellation clears do not cover completed, in-progress or past studio entries.
 - A write after completion clears `substitutePaidAt` (D8, D13). So does a `recordDonationTotal` that changes the share.
 - No change to `ScheduleRule`, either template table, the generator, or either exclusion constraint (D6).
 - No public channel carries `substitutePaidAt` or any amount. The substitute name is rendered with `textContent` in the widget and escaped in the feed.
@@ -34,7 +35,8 @@
 3. **Lock order.** The service takes `lockClassRow` and then writes the entry, as `updateClass` does. A lock-order test like `class-lifecycle-lock-order.test.ts` covers it (Task 4).
 4. **Money that moves after the tick.** A changed name after completion, and a re-recorded donation total that changes the share, both clear `substitutePaidAt`. A re-record that leaves the share equal does not (Tasks 4, 5).
 5. **The report's empty state.** A teacher whose only completed class is substituted sees room costs, not "Nothing to report yet" (Task 9).
-6. **A name that looks like markup or a feed control sequence** (`<img src=x onerror=alert(1)>`, `a;b,c`). Literal text in the widget and on the page, escaped in the ICS summary (Task 7).
+6. **The name in places that outlive it.** No stored notification carries it, and teacher erasure clears it on classes that erasure does not cancel (Tasks 4, 10).
+7. **A name that looks like markup or a feed control sequence** (`<img src=x onerror=alert(1)>`, `a;b,c`). Literal text in the widget and on the page, escaped in the ICS summary (Task 7).
 
 ---
 
@@ -59,7 +61,6 @@ Adding the enum member makes every `Record<NotificationType, …>` fail to compi
 
 **Files:**
 - Modify: `src/lib/teacher-earnings.ts` (add `substituteSplitCents`)
-- Modify: `src/lib/reporting.ts` (`ReportClass.calendarEntry` gains `substituteName`; no behaviour change yet)
 - Modify: `src/lib/schemas.ts` (add `substituteNameField`)
 - Test: `src/lib/teacher-earnings.test.ts`, `src/lib/schemas.test.ts`
 
@@ -76,8 +77,8 @@ Adding the enum member makes every `Record<NotificationType, …>` fail to compi
 ### Task 3: Every cancellation clears the name
 
 **Files:** derived, not listed. Run
-`grep -rn "cancelledAt" src --include=*.ts | grep -v '\.test\.' | grep -E "cancelledAt: (new Date|now|currentTime)"`
-and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-classes/[id]/route.ts`. Each hit that writes `CalendarEntry` (not `Registration` or `WaitlistEntry`) is in scope. At planning time that was the manual cancel route, `autoCancelClasses` in `src/services/class-transitions.ts`, the two teacher-erasure writes in `src/services/gdpr.ts`, and the studio PUT. Reconcile against the grep, not against this sentence.
+`grep -rn "cancelledAt" src --include=*.ts | grep -v '\.test\.'` and read each hit that writes,
+including the studio PUT's computed `cancelledAt` write in `src/app/api/studio-classes/[id]/route.ts`. Each hit that writes `CalendarEntry` (not `Registration` or `WaitlistEntry`) is in scope. At planning time that was the manual cancel route, `autoCancelClasses` in `src/services/class-transitions.ts`, the two teacher-erasure writes in `src/services/gdpr.ts`, and the studio PUT. Reconcile against the grep, not against this sentence.
 
 - [ ] **Step 1: Write failing tests,** one per writer, each starting from an entry with `substituteName = 'Anna'`. The write succeeds, `cancelledAt` is set, `substituteName` is null. For the manual cancel and auto-cancel, the ordinary `class_cancelled` notification still goes out once.
 - [ ] **Step 2: Run, verify fail.** Each fails on the CHECK.
@@ -90,7 +91,8 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 
 **Files:**
 - Create: `src/services/substitute.ts`, `src/services/substitute.test.ts`, `src/services/substitute-lock-order.test.ts`
-- Create: `src/services/substitute-notice.ts` (modelled on `video-link-notice.ts`)
+- Create: `src/services/substitute-notice.ts` (modelled on `video-link-notice.ts`; no name in the row)
+- Modify: `src/services/email-fallback.ts` (the new type's email reads the current `substituteName`, beside `videoLinkForEmail`)
 - Create: `src/app/api/classes/[id]/substitute/route.ts` (`PUT { name: string | null }`), `src/app/api/classes/[id]/substitute-paid/route.ts` (`PUT { paid: boolean }`). Route shapes are the builder's (spec, Left to the builder); these are the proposal.
 - Modify: `src/lib/api-error-codes.ts` (one 409 code for "not editable": cancelled, or completed outside the window; a second for the paid tick on a class with no positive share. Names are the builder's.)
 - Modify: the `NotificationType` registries the compiler points at after Task 1: `src/lib/notification-retention.ts`, `src/lib/notification-links.ts`, `src/lib/push-policy.ts`, `src/lib/email-templates.ts`, `src/services/notification-policy.ts` (essential; whether it is also immediate is the builder's, following `video_link_updated`)
@@ -109,6 +111,9 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
   - Paid tick: set and clear on a completed substituted class with a positive share; refused on a class with no substitute, on one whose share is 0, and on a donation class with no recorded total; set twice answers unchanged.
   - Lock order: the service takes `Class` before the entry (pattern: `class-lifecycle-lock-order.test.ts`).
   - Teacher in `Pacific/Auckland` for both boundaries.
+  - The stored notification's title and body do not contain the name; the email built for it shows the name current at send time, including after a change.
+  - Paid tick: clearing a tick that is not set, or `paid: false` on a class with no positive share, answers unchanged.
+  - Note for the route-level window test: `classCompletedAt` is trigger-stamped and write-once (`entry_completion_marker_guard`), so it cannot be backdated after completion. Stamp the entry's `classCompletedAt` first, then set `status = 'completed'` (NULL to a value is allowed, and the sync trigger writes only where NULL). Unit tests use the injected `now`.
 - [ ] **Step 2: Run, verify fail.**
 - [ ] **Step 3: Implement.** `lockClassRow`, re-read under the lock, refusals, unchanged check, entry write and notices in one transaction.
 - [ ] **Step 4: Run, verify pass.**
@@ -123,7 +128,8 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 - Test: `src/services/donations.test.ts`
 
 - [ ] **Step 1: Write failing tests.** On a substituted, completed donation class with `substitutePaidAt` set: a new total that changes `max(0, e)` clears the tick in the same write; a new total that leaves it equal (both below the room cost, say) keeps it; an unsubstituted class is untouched.
-- [ ] **Step 2–4:** fail, implement (compute the share before and after from the row it already reads; add `substitutePaidAt: null` to the conditional write's `data` when they differ), pass.
+- [ ] **Step 1b: Write a lock-order test** (pattern: `src/services/donation-correction-lock-order.test.ts`): `recordDonationTotal` takes `Class` before the entry, and a concurrent `setSubstitutePaid` waits on it.
+- [ ] **Step 2–4:** fail; implement: run `recordDonationTotal` in a transaction under `lockClassRow`, re-read the class and its entry's `substituteName` there, compute the share before and after, write `substitutePaidAt: null` when they differ; pass. The current unlocked read plus CAS cannot do this, because the share depends on the stored total and on the name, and the CAS guards neither.
 - [ ] **Step 5: Break it.** Clear the tick unconditionally; the "equal share" case fails. Record, restore.
 - [ ] **Step 6: Commit.**
 
@@ -133,10 +139,12 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 - Modify: `src/lib/schemas.ts` (`updateStudioClassSchema` gains `substituteName`; the create schema does not)
 - Modify: `src/app/api/studio-classes/[id]/route.ts` (destructure `substituteName` beside `cancelledAt` and `studentCount`, so it stays writable on a past row (D14); refuse it on a cancelled row, including a body that cancels and names in one request)
 - Modify: `src/services/studio-class-editability.ts` only if its predicate must name the field; otherwise leave it
-- Modify: `src/services/studio-class-edit-refusals.ts` if a new refusal needs copy
+- Modify: `src/services/studio-class-edit-refusals.ts` (the income-record copy names the name as still writable; a refusal for naming a cancelled row)
+- Modify: `src/components/studio-class/studio-class-edit-form.tsx` (`OwnedElsewhere` pins every schema key, so the new key fails the build until it joins)
+- The GET and PUT responses are built field by field; add `substituteName` to both
 - Test: `tests/integration/studio-api.test.ts`
 
-- [ ] **Step 1: Write failing tests.** Future row: set, change, clear. Past row: accepts a name, and still refuses the whole body when a gated field rides beside it. Cancelled row: refused with a code. No notification on any studio write (a studio class has no students in the app).
+- [ ] **Step 1: Write failing tests.** Future row: set, change, clear. Past row: accepts a name, and still refuses the whole body when a gated field rides beside it. Cancelled row: refused with a code. One body that un-cancels and names (`{ cancelledAt: null, substituteName: 'Anna' }`): accepted, because the row ends live. One body that cancels and names: refused. A cancel racing a name write answers the coded refusal, not a 500: decide the refusal inside the transaction, with the write conditional on `cancelledAt IS NULL`, not from the pre-read. No notification on any studio write (a studio class has no students in the app).
 - [ ] **Step 2–4:** fail, implement, pass.
 - [ ] **Step 5: Break it.** Move `substituteName` into the gated rest-spread; the past-row case fails. Record, restore.
 - [ ] **Step 6: Commit.**
@@ -146,14 +154,14 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 **Files:**
 - Modify: `src/services/public-schedule.ts` (`PublicClassEntry` and `PublicStudioEntry` gain `substituteName: string | null`; select it in both families and both modes)
 - Modify: `src/app/(public)/[slug]/page.tsx` and its class card, `src/app/(public)/[slug]/book/[classId]/page.tsx`
-- Modify: `src/app/api/public/v1/schedule/[key]/route.ts` (additive field), `src/embed/schedule-widget.ts` (render the line), then rebuild `public/embed/v1.js` the way `src/embed/build.test.ts` expects
+- Modify: `src/lib/public-schedule-json.ts` and its test (where the JSON shape is built), `src/embed/schedule-widget.ts` (render the line), then rebuild `public/embed/v1.js` the way `src/embed/build.test.ts` expects
 - Modify: `src/app/feed/[file]/route.ts` (summary wording is the builder's; `STATUS` stays `CONFIRMED`), `src/lib/ics.ts` only if the summary needs a new input
 - Modify: wherever v1 of the public API is documented (`grep -rln "api/public/v1" docs`)
 - Test: `src/services/public-schedule.test.ts` (or its integration twin), `src/lib/ics.test.ts`, `src/embed/schedule-widget.test.tsx`, `src/app/(public)/[slug]/page.test.tsx`
 
 - [ ] **Step 1: Write failing tests.** The listing carries the name in `bookable` and `calendar` modes for both families; a substituted class is still returned by `bookable`. The widget renders `Substitute: <img src=x onerror=alert(1)>` as text. The feed escapes `;` and `,` in the name and keeps `STATUS:CONFIRMED`. The slug page shows the line on the card and the class stays bookable. The booking page shows it before booking.
 - [ ] **Step 2–4:** fail, implement, pass.
-- [ ] **Step 5: Break it.** Render the widget line with `innerHTML`; the markup test fails. Record, restore.
+- [ ] **Step 5: Break it.** (a) Render the widget line with `innerHTML`; the markup test fails. (b) Bypass `escapeText` for the summary in `src/lib/ics.ts`; the escaping test fails. Record both, restore.
 - [ ] **Step 6: Commit.**
 
 ### Task 8: Student and teacher screens
@@ -161,15 +169,18 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 **Files:**
 - Modify: `src/app/(student)/bookings/page.tsx` and the booking detail it links to (the substitute line)
 - Modify: `src/components/schedule/class-card.tsx` (both families: the line, and the not-yours-to-teach treatment in text and outline only, no new colour, no badge fill)
-- Modify: `src/app/(teacher)/class/[id]/(overview)/page.tsx`; create a substitute sheet component in `src/components/class/` (name field, the D12 preview, Change and Remove once set), placed beside `cancel-class-button.tsx`
-- Modify: `src/components/class/pricing-breakdown.tsx` (completed class: `For <name>` and `Your earnings` lines from `substituteSplitCents`, Mark as paid control; a donation class shows them once `donationTotal` is recorded)
+- Modify: `src/app/(teacher)/class/[id]/(overview)/page.tsx`; create a substitute sheet component in `src/components/class/` (name field, the D12 preview, Change and Remove once set). Shown while the name is writable: `draft`, `open`, `in_progress`, and completed within 7 days of `classCompletedAt`. Cancel renders only for `draft`/`open`, so the control cannot live inside that branch.
+- Modify: `src/components/class/pricing-breakdown.tsx` (completed tiered class: `For <name>` and `Your earnings` lines from `substituteSplitCents`, Mark as paid control; pass the name as a prop, since its `cls` type has none)
+- Modify: `src/components/class/donations-received-card.tsx` (the same lines for a completed donation class once `donationTotal` is recorded)
+- Modify: `src/components/class/pricing-preview.tsx` (open class: the estimate shows the split)
+- Modify: `src/services/class-lifecycle.ts` (`completeClass`'s teacher notice states the teacher's own share) and `donationCompletionNotice` in `src/services/donations.ts`; neither carries the name
 - Modify: `src/app/(teacher)/studio-class/[id]/page.tsx` (Substitute beside Cancel, name only)
 - Test: component tests beside each file
 
 **Interfaces:**
 - Consumes: `substituteSplitCents` (Task 2); for the D12 preview, `billAtLeastMinimum(...).earningsCents` (`src/lib/tier-estimates.ts`) on the current charged tiers and on a full class, each floored at zero.
 
-- [ ] **Step 1: Write failing tests.** The preview at current bookings and at full for a tiered class, including one below its minimum and one with a negative `minRate`; the donation sentence instead of figures. The completed breakdown with a positive, zero and negative `e`; Mark as paid offered only for a positive known share. Student breakdown snapshot unchanged with and without a substitute.
+- [ ] **Step 1: Write failing tests.** The control on an in-progress class and on a class completed 6 days ago, and its absence after 7 days. The completion notice on a substituted class with a positive share states the teacher's `min(0, e)`. The preview at current bookings and at full (empty seats filled with `DEFAULT_INCOME_TIER`, computed on the server and passed to the sheet) for a tiered class, including one below its minimum and one with a negative `minRate`; the donation sentence instead of figures. The completed breakdown with a positive, zero and negative `e`; Mark as paid offered only for a positive known share. Student breakdown snapshot unchanged with and without a substitute.
 - [ ] **Step 2–4:** fail, implement, pass.
 - [ ] **Step 5: Check the screens in the running app** with `.claude/skills/verify/`, phone width, against `docs/design-brief.md`.
 - [ ] **Step 6: Commit.**
@@ -177,11 +188,11 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 ### Task 9: Reporting
 
 **Files:**
-- Modify: `src/lib/reporting.ts` (`buildReport`)
+- Modify: `src/lib/reporting.ts` (`ReportClass.calendarEntry` gains `substituteName`; `buildReport`), and the `reporting.test.ts` fixtures in the same commit
 - Modify: `src/app/(teacher)/settings/reporting/page.tsx` (select `substituteName`; the studio query and the distinct-students query exclude substituted rows; the empty state reads whether any completed class or studio class exists, not `classCount`)
 - Test: `src/lib/reporting.test.ts`, the page's component or integration test
 
-- [ ] **Step 1: Write failing tests (D15).** A substituted own class adds `min(0, e)` to earnings and its room cost to room costs, and adds nothing to `classCount`, a month's `classes` or `students`. A substituted studio class adds nothing anywhere. A teacher whose only completed class is substituted sees the report, not the empty state.
+- [ ] **Step 1: Write failing tests (D15).** A substituted own class adds `min(0, e)` to earnings and its room cost to room costs, and adds nothing to `classCount`, a month's `classes` or `students`. A substituted studio class adds nothing anywhere. A teacher whose only completed class is substituted sees the report, not the empty state; a teacher whose only rows are substituted studio classes sees the empty state, since those count nowhere. A month whose only class is substituted still shows its row with 0 classes and its money. A substituted donation class with no recorded total still counts in `unrecordedDonationCount`, because the teacher's share (`min(0, e)`) is unknown until it is recorded.
 - [ ] **Step 2–4:** fail, implement, pass.
 - [ ] **Step 5: Break it.** Count substituted classes again; the count test fails. Record, restore.
 - [ ] **Step 6: Commit.**
@@ -190,11 +201,13 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 
 **Files:**
 - Modify: `src/services/class-reminders.ts` (decide whether a reminder mentions or skips a substituted class; say which in the PR)
-- Modify: `src/services/gdpr.ts` (the teacher export carries `substituteName` where it walks entries; erasure needs nothing more than Task 3 if the entries go with the teacher; confirm)
+- Modify: `src/services/gdpr.ts` (the teacher export carries `substituteName` where it walks entries; erasure gets a pass of its own that clears `substituteName` on every entry of the teacher, modelled on `clearTeacherClassLinks`. It writes entries, so the regular family goes through `lockClassRowsOrdered({ entries: true })` and the studio family writes entry-first as its PUT does. Add the site to `docs/lock-order.md`.)
 - Modify: `CLAUDE.md` (Class Lifecycle, Payment Model, Data Model: short, linking the spec), `docs/data-model.md`
-- Test: the GDPR export test, the reminders test
+- Test: the GDPR export and erasure tests, the reminders test
 
-- [ ] **Step 1–4:** tests, fail, implement, pass.
+- [ ] **Step 1–4:** tests, fail, implement, pass. The erasure test covers a completed class, an in-progress class, and a past and a today's studio entry, each named before the erasure.
+- [ ] **Step 4b: Break it.** Drop the erasure pass; the completed-class case fails. Record, restore.
+- [ ] **CLAUDE.md:** the sentences "Terminal freezes the whole class … except `donationTotal`" and "only `studentCount` and `cancelledAt` stay writable" name the new field.
 - [ ] **Step 5: Commit.**
 
 ### Task 11: End to end
@@ -202,7 +215,7 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 **Files:**
 - Create: `tests/e2e/substitute.spec.ts`
 
-- [ ] **Step 1:** Teacher substitutes an open class with one booking; the student sees the notice and the line on `/bookings`; the line shows on `/[slug]`; the class completes; the teacher sees `For <name>` and marks it paid; the report leaves it out of the counts.
+- [ ] **Step 1:** Teacher substitutes an open class with one booking; the student sees the notice and the line on `/bookings`; the line shows on `/[slug]`; the class completes; the teacher sees `For <name>` and marks it paid; the report leaves it out of the counts. A second class completes unnamed; the teacher names it afterwards and marks it paid.
 - [ ] **Step 2:** Run with `--trace off`; green.
 - [ ] **Step 3: Commit.**
 
@@ -210,4 +223,4 @@ and add the studio PUT's computed `cancelledAt` write in `src/app/api/studio-cla
 
 ## Order
 
-Tasks 1 and 2 first. Task 3 must land before any task that can put a name on a class that is later cancelled in a test (Tasks 4, 6), or those tests fail on the CHECK for the wrong reason. Tasks 7–10 depend only on 1, 2 and 4, and can go in any order.
+Tasks 1 and 2 first. Task 3 must land before any task that can put a name on a class that is later cancelled in a test (Tasks 4, 6), or those tests fail on the CHECK for the wrong reason. Task 7 needs 1 and 2. Task 8 needs 4, 5 and 6 (the donation tick and the studio detail). Task 9 needs 6. Task 10 needs 3. Task 11 comes last.
