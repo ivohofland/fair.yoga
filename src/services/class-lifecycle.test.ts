@@ -1229,6 +1229,35 @@ describe('completeClass (DB)', () => {
     await prisma.notification.deleteMany({ where: { relatedClassId: classId } });
   });
 
+  it.each([
+    { label: 'positive earnings: the teacher keeps nothing', minRate: 12, own: '€0.00' },
+    { label: 'negative earnings: the shortfall stays the teacher\'s', minRate: -4, own: '−€4.00' },
+  ])('states the teacher\'s own share on a covered class, without the name ($label) (#986)', async ({ minRate, own }) => {
+    const covered = await createClassFixture(prisma, {
+      teacherId, teacherRoomId, classType: 'Covered Flow', date: new Date('2026-06-04'),
+      startTime: hhmmToTime('10:00'), durationMinutes: 60, roomCost: 40, minRate, targetRate: 20,
+      minStudents: 4, maxStudents: 10, status: 'in_progress', settingsLocked: true, substituteName: 'Sam Rivers',
+    });
+    for (let i = 0; i < 4; i++) {
+      await prisma.registration.create({
+        data: { classId: covered.id, studentId: studentIds[i]!, status: 'registered', tierAtBooking: i + 1 },
+      });
+    }
+    try {
+      expect((await completeClass(prisma, covered.id, { finishedEarly: true })).ok).toBe(true);
+      const note = await prisma.notification.findFirstOrThrow({
+        where: { relatedClassId: covered.id, recipientType: 'teacher', type: 'payment_request' },
+      });
+      expect(note.body).toContain(
+        `completed — a substitute taught it, so your own earnings are ${own}, 4 payment requests sent.`,
+      );
+      expect(note.body).not.toContain('Sam');
+    } finally {
+      await prisma.notification.deleteMany({ where: { relatedClassId: covered.id } });
+      await prisma.calendarEntry.delete({ where: { id: covered.calendarEntryId } });
+    }
+  });
+
   it('formats negative teacher earnings with minus sign before euro sign in completion notification', async () => {
     // Class with roomCost 40, minRate -4, 4 students -> pricing totalCost = 36 -> earnings = -4.00
     const negClass = await createClassFixture(prisma, {

@@ -1,5 +1,6 @@
 import type { Class } from '@/lib/prisma-client';
-import { teacherEarningsCents } from '@/lib/teacher-earnings';
+import { substituteSplitCents, teacherEarningsCents } from '@/lib/teacher-earnings';
+import { SubstituteShare } from '@/components/class/substitute-share';
 import { formatMoney } from '@/lib/format';
 import { INCOME_TIERS, type IncomeTier } from '@/lib/tiers';
 
@@ -11,18 +12,21 @@ interface TierPrice {
 interface PricingBreakdownProps {
   cls: Class;
   tierPrices: TierPrice[];
+  /** Who taught instead, when someone did; their share comes off the teacher's earnings. */
+  substituteName: string | null;
 }
 
-export function PricingBreakdown({ cls, tierPrices }: PricingBreakdownProps) {
+export function PricingBreakdown({ cls, tierPrices, substituteName }: PricingBreakdownProps) {
   const totalRevenue = cls.totalRevenue ? Number(cls.totalRevenue) : 0;
   const roomCost = Number(cls.roomCost);
   const vatTotal = cls.vatTotal ? Number(cls.vatTotal) : 0;
-  const teacherEarnings =
-    teacherEarningsCents({
-      totalCents: Math.round(totalRevenue * 100),
-      roomCents: Math.round(roomCost * 100),
-      vatCents: Math.round(vatTotal * 100),
-    }) / 100;
+  const earningsCents = teacherEarningsCents({
+    totalCents: Math.round(totalRevenue * 100),
+    roomCents: Math.round(roomCost * 100),
+    vatCents: Math.round(vatTotal * 100),
+  });
+  const split = substituteName === null ? null : substituteSplitCents(earningsCents);
+  const teacherEarnings = (split === null ? earningsCents : split.teacherCents) / 100;
   const totalStudents = cls.totalStudents ?? 0;
   const chargesVat = Number(cls.vatPercent) > 0;
 
@@ -60,6 +64,15 @@ export function PricingBreakdown({ cls, tierPrices }: PricingBreakdownProps) {
             <span className="type-body">VAT</span>
             <span className="tabular-nums text-brown">{formatMoney(vatTotal, cls.currency)}</span>
           </div>
+        )}
+        {split !== null && substituteName !== null && (
+          <SubstituteShare
+            classId={cls.id}
+            name={substituteName}
+            substituteCents={split.substituteCents}
+            currency={cls.currency}
+            paid={cls.substitutePaidAt !== null}
+          />
         )}
         <div className="min-h-12 py-2 border-b border-border flex justify-between items-center">
           <span className="type-body">Students charged</span>

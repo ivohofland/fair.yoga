@@ -42,20 +42,22 @@ export function donationInvitation(
 
 export type DonationNoticeClass = {
   id: string;
-  calendarEntry: { teacherId: string; classType: string; date: Date; startTime: Date };
+  calendarEntry: { teacherId: string; classType: string; date: Date; startTime: Date; substituteName: string | null };
 };
 
 export function donationCompletionNotice(cls: DonationNoticeClass, invited: number): CreateNotificationInput {
-  const { classType, date, startTime, teacherId } = cls.calendarEntry;
+  const { classType, date, startTime, teacherId, substituteName } = cls.calendarEntry;
+  // Says whose the money is, never who: a stored notice holds no third person's name.
+  const covered = substituteName === null ? '' : ' A substitute taught it: what is given, less room and VAT, is theirs.';
   const lead = `${classType} class on ${formatDayHeader(date)} at ${timeToHHmm(startTime)} is complete`;
   return {
     recipientType: 'teacher',
     recipientId: teacherId,
     type: 'payment_request',
     title: 'Class completed',
-    body: invited === 0
+    body: (invited === 0
       ? `${lead}. No one to invite.`
-      : `${lead} — ${invited} ${invited === 1 ? 'student' : 'students'} invited to give.`,
+      : `${lead} — ${invited} ${invited === 1 ? 'student' : 'students'} invited to give.`) + covered,
     relatedClassId: cls.id,
   };
 }

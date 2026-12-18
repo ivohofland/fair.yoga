@@ -22,6 +22,13 @@ import { classStartInstant } from '@/lib/timezone';
 import { bookingPath, classShareState } from '@/lib/class-share';
 import { classEndInstant, classPageClock, formatClockInZone } from '@/lib/finish-window';
 import { CancelClassButton } from '@/components/class/cancel-class-button';
+import { SubstituteControl, type SubstitutePreview } from '@/components/class/substitute-control';
+import { substituteEditable } from '@/lib/substitute-window';
+import { substituteLabel } from '@/lib/substitute-copy';
+import { substitutePreviewCents } from '@/lib/substitute-preview';
+import { substituteSplitCents } from '@/lib/teacher-earnings';
+import { classEarningsCents } from '@/lib/reporting';
+import { countSubstituteNoticeRecipients } from '@/services/substitute-notice';
 import { ShareBookingLink } from '@/components/class/share-booking-link';
 import { AddWalkIn } from '@/components/class/add-walk-in';
 import { SendAnnouncement } from '@/components/class/send-announcement';
@@ -250,11 +257,55 @@ export default async function ClassDetailPage({
     }
   })();
 
+  // The substitute (#986): the line, its control while the name is writable,
+  // and what the sheet previews. A write tells students only while the class
+  // is open and its start is ahead, so only then does the count matter.
+  const substituteName = cls.calendarEntry.substituteName;
+  const canEditSubstitute = substituteEditable(
+    { status: cls.status, cancelledAt: cls.calendarEntry.cancelledAt, classCompletedAt: cls.calendarEntry.classCompletedAt },
+    new Date(now),
+  );
+  const substituteTellCount =
+    canEditSubstitute && cls.status === 'open' && start.getTime() > now
+      ? await countSubstituteNoticeRecipients(prisma, cls.id)
+      : 0;
+  const substitutePreview: SubstitutePreview | null = (() => {
+    if (cls.status === 'completed') return null;
+    switch (cls.pricingMode) {
+      case 'tiered': {
+        const charged = cls.registrations.filter((r) => CHARGED_STATUSES.includes(r.status));
+        return {
+          kind: 'tiered',
+          ...substitutePreviewCents(
+            {
+              roomCost: Number(cls.roomCost),
+              minRate: Number(cls.minRate),
+              targetRate: Number(cls.targetRate),
+              minStudents: cls.minStudents,
+              maxStudents: cls.maxStudents,
+              vatPercent: Number(cls.vatPercent),
+            },
+            charged.map((r) => toIncomeTier(r.tierAtBooking, { registrationId: r.id })),
+          ),
+          bookedCount: charged.length,
+          currency: cls.currency,
+        };
+      }
+      case 'donation':
+        return { kind: 'donation' };
+      default: {
+        const unhandled: never = cls.pricingMode;
+        throw new Error(`class detail: unhandled pricing mode ${String(unhandled)}`);
+      }
+    }
+  })();
+  const donationSplit = substituteSplitCents(classEarningsCents(cls));
+
   // The pricing section a class shows before it is completed, by mode.
   const pricingSection = (() => {
     switch (cls.pricingMode) {
       case 'tiered':
-        return <PricingPreview cls={cls} />;
+        return <PricingPreview cls={cls} substituteName={substituteName} />;
       case 'donation':
         return (
           <DonationSummary
@@ -277,7 +328,7 @@ export default async function ClassDetailPage({
       case 'tiered':
         return (
           <>
-            <PricingBreakdown cls={cls} tierPrices={tierPrices} />
+            <PricingBreakdown cls={cls} tierPrices={tierPrices} substituteName={substituteName} />
             <PaymentChecklist items={paymentItems} currency={cls.currency} />
           </>
         );
@@ -288,6 +339,11 @@ export default async function ClassDetailPage({
             donationTotal={cls.donationTotal === null ? null : Number(cls.donationTotal)}
             vatPercent={Number(cls.vatPercent)}
             currency={cls.currency}
+            substitute={
+              substituteName !== null && donationSplit !== null
+                ? { name: substituteName, ...donationSplit, paid: cls.substitutePaidAt !== null }
+                : null
+            }
           />
         );
       default: {
@@ -344,6 +400,16 @@ export default async function ClassDetailPage({
               {share === 'publish_first' && <p className="type-caption">Publish to share the link</p>}
               {activeRegistrations.length > 0 && (
                 <SendAnnouncement classId={cls.id} recipientHint="everyone in this class" />
+              )}
+              {canEditSubstitute ? (
+                <SubstituteControl
+                  classId={cls.id}
+                  substituteName={substituteName}
+                  tellCount={substituteTellCount}
+                  preview={substitutePreview}
+                />
+              ) : (
+                substituteName !== null && <p className="type-body text-ink">{substituteLabel(substituteName)}</p>
               )}
               {(cls.status === 'draft' || cls.status === 'open') && (
                 <>

@@ -155,6 +155,20 @@ describe('completeClass on a donation class (#912)', () => {
     expect(await prisma.registration.count({ where: { classId: cls.id, price: { not: null } } })).toBe(0);
   });
 
+  it('tells the teacher of a covered donation class whose the recorded total is, without the name (#986)', async () => {
+    const cls = await makeClass();
+    await prisma.calendarEntry.update({ where: { id: cls.calendarEntryId }, data: { substituteName: 'Sam Rivers' } });
+    await register(cls.id, 'attended');
+    await completeClass(prisma, cls.id, { sweepAt: new Date('2099-01-01T00:00:00Z') });
+    const notice = await prisma.notification.findFirstOrThrow({
+      where: { relatedClassId: cls.id, recipientType: 'teacher' },
+    });
+    expect(notice.body).toMatch(
+      /is complete — 1 student invited to give\. A substitute taught it: what is given, less room and VAT, is theirs\.$/,
+    );
+    expect(notice.body).not.toContain('Sam');
+  });
+
   it('a donation class nobody came to completes with "No one to invite." (#912)', async () => {
     const cls = await makeClass();
     await register(cls.id, 'no_show');

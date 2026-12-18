@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/layout/page-header';
 import { ListRow } from '@/components/ui/list-row';
 import { StudentCountEditor } from '@/components/studio-class/student-count-editor';
 import { CancelStudioClassButton } from '@/components/studio-class/cancel-studio-class-button';
+import { StudioSubstituteControl } from '@/components/studio-class/studio-substitute-control';
 import { DeleteStudioClassButton } from '@/components/studio-class/delete-studio-class-button';
 import { RestoreStudioClassButton } from '@/components/studio-class/restore-studio-class-button';
 import { studioClassDeletability } from '@/services/studio-class-deletion';
@@ -198,6 +199,7 @@ export default async function StudioClassDetailPage({
                 Edit class<span className="inline-block ml-1.5">&rarr;</span>
               </Link>
             )}
+            <StudioSubstituteControl studioClassId={studioClass.id} substituteName={entry.substituteName} />
             <CancelStudioClassButton studioClassId={studioClass.id} />
             {deletable && (
               <DeleteStudioClassButton
