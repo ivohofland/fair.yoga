@@ -33,6 +33,7 @@ import {
   MAX_CLASS_SIZE,
   requireNormalised,
   pageSlugField,
+  substituteNameField,
 } from './schemas';
 import type { NoneOf } from './type-pins';
 import { VAT_PERCENT_MAX, vatThousandths, withVat } from './vat';
@@ -2271,5 +2272,30 @@ describe('pricingMode body field', () => {
       expect(schema.safeParse({ pricingMode: mode }).success).toBe(true);
     }
     expect(schema.safeParse({ pricingMode: 'flat' }).success).toBe(false);
+  });
+});
+
+describe('substituteNameField (#986)', () => {
+  const field = substituteNameField();
+
+  it('trims the name', () => {
+    expect(field.parse('  Anna de Vries ')).toBe('Anna de Vries');
+  });
+
+  it.each(['', '   ', null])('reads %j as no substitute', (value) => {
+    expect(field.parse(value)).toBeNull();
+  });
+
+  it('accepts 60 characters and refuses 61', () => {
+    expect(field.parse('a'.repeat(60))).toHaveLength(60);
+    expect(field.safeParse('a'.repeat(61)).success).toBe(false);
+  });
+
+  it.each(['An\nna', 'An\tna', 'An\u0000na'])('refuses %j rather than stripping it', (value) => {
+    expect(field.safeParse(value).success).toBe(false);
+  });
+
+  it('refuses a value that is not a string', () => {
+    expect(field.safeParse(42).success).toBe(false);
   });
 });
