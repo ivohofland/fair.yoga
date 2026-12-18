@@ -274,6 +274,14 @@ private to the teacher, so `resolvePaymentBreakdown` is out of scope.
   `DEFAULT_INCOME_TIER`, as `estimateAttendanceSpread` does, and both figures
   are computed on the server). Once set, the page shows the line with Change
   and Remove. After the window, the line stays and the controls go.
+- **Confirmation before students are told** (owner, 2026-12-18): a write
+  that will notify anyone (decision 10) is confirmed first, in the two-step
+  pattern `CancelClassButton` uses. The confirming button says how many
+  students will be told, for example "Save and tell 8 students", and the
+  same applies to Change and Remove. A write that tells nobody (a draft, a
+  class already started or completed, a class with nobody booked or waiting)
+  saves without the second step. The count shown comes from the server with
+  the page; the service decides who is actually told at the write.
 - **Before completion, earnings:** the open-class estimate
   (`pricing-preview.tsx`, "Estimated earnings") shows the split the same way
   the completed breakdown does.
