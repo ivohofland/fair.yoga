@@ -12,6 +12,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { formatDayHeader } from '@/lib/format';
 import { locationLabel } from '@/lib/class-location';
 import { timeToHHmm } from '@/lib/time-of-day';
+import { substituteLabel } from '@/lib/substitute-copy';
 import { ClassPriceLine } from '@/components/booking/price-range';
 import { PricingExplainer } from '@/components/booking/pricing-explainer';
 import { readIncomeTier } from '@/lib/tiers.server';
@@ -178,6 +179,9 @@ export default async function TeacherBookingPage({
                   {locationLabel(cls.location)}
                   {' · '}{cls.durationMinutes} min
                 </p>
+                {cls.substituteName !== null && (
+                  <p className="type-caption mt-0.5">{substituteLabel(cls.substituteName)}</p>
+                )}
                 <RegistrationProgress
                   registered={activeCount}
                   min={cls.economics.minStudents}

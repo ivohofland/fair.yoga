@@ -33,6 +33,8 @@ interface EntryFixtureFields {
   durationMinutes: number;
   /** Cancellation is one column for both families now. */
   cancelledAt?: Date | null;
+  /** Who is teaching instead (#986); exclusive with `cancelledAt`. */
+  substituteName?: string | null;
   /** What `templateId` used to be: the rule a generated row hangs off. */
   scheduleRuleId?: string | null;
   /** The entry's own id, for suites that pin one. */
@@ -76,6 +78,7 @@ export async function createClassFixture(
     startTime,
     durationMinutes,
     cancelledAt,
+    substituteName,
     scheduleRuleId,
     calendarEntryId,
     ...classFields
@@ -103,6 +106,7 @@ export async function createClassFixture(
       startTime,
       durationMinutes,
       cancelledAt: cancelledAt ?? null,
+      substituteName: substituteName ?? null,
       scheduleRuleId: scheduleRuleId ?? null,
       // `in_progress` first when the caller asked for `completed` — see below.
       classes: {
@@ -156,6 +160,7 @@ export async function createStudioClassFixture(
     startTime,
     durationMinutes,
     cancelledAt,
+    substituteName,
     scheduleRuleId,
     calendarEntryId,
     ...studioFields
@@ -171,6 +176,7 @@ export async function createStudioClassFixture(
       startTime,
       durationMinutes,
       cancelledAt: cancelledAt ?? null,
+      substituteName: substituteName ?? null,
       scheduleRuleId: scheduleRuleId ?? null,
       studioClasses: { create: { ...studioFields, currency: studioFields.currency ?? 'EUR' } },
     },

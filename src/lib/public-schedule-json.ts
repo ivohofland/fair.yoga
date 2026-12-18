@@ -14,6 +14,7 @@ export type PublicScheduleJson = {
     start: string;
     durationMinutes: number;
     classType: string;
+    substituteName: string | null;
     location: { format: 'in_person' | 'online'; name: string | null };
     availability: 'open' | 'waitlist' | null;
     pricing: 'tiered' | 'donation' | null;
@@ -35,6 +36,7 @@ export function toPublicScheduleJson(
         start: formatIsoWithOffset(e.start, teacher.timeZone),
         durationMinutes: e.durationMinutes,
         classType: e.classType,
+        substituteName: e.substituteName,
       };
       if (e.kind === 'studio') {
         return {
