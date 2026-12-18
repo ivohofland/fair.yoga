@@ -40,6 +40,7 @@ function studioRow(overrides?: { cancelled?: boolean; studentCount?: number | nu
       cancelledAt: overrides?.cancelled === true ? AT : null,
       live: overrides?.cancelled !== true,
       classCompletedAt: null,
+      substituteName: null,
       scheduleRuleId: null,
       createdAt: AT,
       updatedAt: AT,

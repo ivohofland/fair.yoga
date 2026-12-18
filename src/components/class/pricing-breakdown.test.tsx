@@ -32,6 +32,7 @@ function makeClass(overrides: Partial<Class> = {}): Class {
     totalRevenue: new Prisma.Decimal('90.00'),
     vatTotal: new Prisma.Decimal(0),
     donationTotal: null,
+    substitutePaidAt: null,
     vatPercent: new Prisma.Decimal(0),
     totalStudents: 6,
     spotBroadcastAt: null,

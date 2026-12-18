@@ -43,6 +43,7 @@ export const STUDENT_PUSH_GROUP = {
   payment_charged_back: 'never',
   refund_failed: 'never',
   video_link_updated: 'classChanges',
+  substitute_changed: 'classChanges',
 } as const satisfies Record<NotificationType, StudentPushGroup | 'never'>;
 
 export const TEACHER_PUSH_GROUP = {

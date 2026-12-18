@@ -693,6 +693,7 @@ Design Notes for what they enforce and why. `vat_percent` carries its own, in
 | start_time | time | |
 | duration_minutes | int | |
 | cancelled_at | datetime, nullable | Liveness, for both families — one column where `Class.status = 'cancelled'` and `StudioClass.cancelled_at` used to be two spellings |
+| substitute_name | string, nullable | Who teaches this entry in the teacher's place (#986); null when the teacher does. A typed name (trimmed, single line, 1–60 characters, `substituteNameField`), not an account. `CalendarEntry_not_cancelled_and_substituted` (`CHECK (cancelled_at IS NULL OR substitute_name IS NULL)`) keeps a covered entry live: every writer of `cancelled_at` clears the name in the same statement. See *Substitute* below |
 | class_completed_at | datetime, nullable | The owning class completed. Written only by the `class_sync_entry_completed` triggers, and write-once: `entry_completion_marker_guard` refuses every departure from a value it has set, because the schedule freeze reads this column and clearing it in one statement unfroze `date` in the next |
 | *schedule_rule_id* (FK) | → ScheduleRule, nullable | Null for one-off entries. Unique with `date` |
 | **Timestamps** | | |
@@ -713,6 +714,16 @@ refill a date the teacher deliberately cancelled.
 
 `Class` and `StudioClass` below hold only their own economics now — they reach
 their teacher, and everything calendar-shaped, through this row.
+
+**Substitute (#986).** `substitute_name` sits on the entry, not on either
+child, because both families can be covered and every public surface
+(`listPublicSchedule`) already reads the entry. A substituted entry is live:
+it keeps its slot in `CalendarEntry_teacher_slot_excl`, its bookings and its
+completion. The `CHECK` was added by `20261218210308_substitute_teacher`; the
+`substitute_changed` notification type by `20261218210300_substitute_type`, a
+migration of its own because PostgreSQL cannot use an enum value in the
+transaction that adds it. The rules for who may write the name and when are
+in `docs/superpowers/specs/2026-12-16-substitute-teacher-design.md`.
 
 **An entry with no child holds a slot nobody can see, and nothing in the schema
 forbids one.** Every entry is meant to have exactly one child. There is no
@@ -779,6 +790,7 @@ child, and the reverse does not.
 | total_revenue | decimal, nullable | Sum of the payments created at completion. A class below its minimum is priced on a pool padded to the minimum, and the padding seats bill no one, so this is less than `(room_cost + min_rate) × (1 + vat_percent / 100)` there (#836) |
 | vat_total | decimal(10,2), nullable | The VAT contained in `total_revenue`: the sum of the class's payments' `vat_amount`, written at completion. A snapshot, like `total_revenue`: `Class_vat_total_snapshot_check` makes it null exactly when `total_revenue` is, and `Class_vat_total_nonnegative_check` keeps it `>= 0` |
 | donation_total | decimal(10,2), nullable | What the teacher recorded for a donation class. NULL is not recorded, distinct from 0. Written only by `recordDonationTotal` (re-derive: `git grep -n donationTotal -- src ':!*.test.*'`); VAT is derived on read, never stored (#912) |
+| substitute_paid_at | datetime, nullable | The teacher's private tick that the substitute's share of this class was settled (#986). Shown to nobody else. Cleared by a name write after completion and by a `recordDonationTotal` that changes the share, because the amount ticked off is then no longer the amount owed |
 | **Timestamps** | | |
 | created_at | datetime | |
 | updated_at | datetime | |
@@ -1082,6 +1094,8 @@ At most one live refund exists per attempt — neither `failed` nor `canceled` (
 Notification types: the members of the `NotificationType` enum (`prisma/schema.prisma`).
 
 `video_link_updated` (#911) is sent to students with a live registration when a class's `video_url` becomes a new non-null value, from null or from another link; clearing it sends nothing; the inbox row never carries the link, the email renders the current one at send time — `docs/superpowers/specs/2026-10-25-online-classes-design.md`.
+
+`substitute_changed` (#986) is sent to students with a live registration or a waiting place when a class's `substitute_name` is set, changed or cleared before the class starts. It is essential and emailed on the first sweep; its push group is `classChanges` and it links to `/bookings`. The row never carries the name: the email reads the entry's current one when it is sent (`substituteNameForEmail`).
 
 `donation_invitation` (#912) is student-only and optional (not in `ESSENTIAL_NOTIFICATION_TYPES`, so a student who opted out of optional messages is not emailed it). Retention is 30 days, its push group is `payments` (the lock screen shows the fixed line, never the body), and it links to `/bookings/{classId}/give`. Its body carries no amount, IBAN, QR or payment link. The teacher's completion notice for a donation class is a `payment_request`.
 

@@ -25,6 +25,7 @@ describe('essential types', () => {
       'payment_request',
       'spot_available',
       'spot_taken',
+      'substitute_changed',
       'video_link_updated',
       'waitlist_promoted',
       'walk_in_added',

@@ -46,6 +46,9 @@ export const ESSENTIAL_NOTIFICATION_TYPES: ReadonlySet<NotificationType> = new S
   // A link changed shortly before class is the only way in; the student has
   // no other cue to look for it.
   'video_link_updated',
+  // Who the student meets in the room changed; they decide whether to come
+  // on it, the way they would on a cancellation.
+  'substitute_changed',
 ]);
 
 export function isEssential(type: NotificationType): boolean {
@@ -67,6 +70,8 @@ export const IMMEDIATE_EMAIL_TYPES: ReadonlySet<NotificationType> = new Set([
   // A link changed close to class start is useless by the time the unread
   // threshold has passed.
   'video_link_updated',
+  // A substitute is usually arranged shortly before the class.
+  'substitute_changed',
 ]);
 
 /**

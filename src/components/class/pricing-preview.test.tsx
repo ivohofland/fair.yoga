@@ -34,6 +34,7 @@ function makePreviewClass(overrides: Partial<PricingPreviewCls> = {}): PricingPr
     totalRevenue: null,
     vatTotal: null,
     donationTotal: null,
+    substitutePaidAt: null,
     vatPercent: new Prisma.Decimal(0),
     totalStudents: null,
     spotBroadcastAt: null,
