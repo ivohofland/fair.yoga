@@ -87,9 +87,9 @@ live, it is on the public schedule, and it carries a name.
 
 ## Decisions
 
-Numbered so the plan can cite them. 1–6 are the owner's. 7 onward are calls
-made while writing this and are listed again at the end for the owner to
-check.
+Numbered so the plan can cite them. 1–6 are the owner's. 7 onward were
+calls made while writing this; the owner approved them on 2026-12-18, with
+the changes to 8, 10 and 15 written in below.
 
 1. **Studio class:** a Substitute action beside Cancel. Shown on the teacher's
    overview, in the embed and in the feed.
@@ -109,8 +109,9 @@ check.
    which is `min(0, e)`. Both are null while `e` is null (an unrecorded
    donation class). One pure function next to `teacherEarningsCents` returns
    both, and every teacher screen and the report read it. For a tiered class
-   the figure is fixed because its inputs are the completion snapshot and
-   because of decision 8. For a donation class it moves whenever the teacher
+   `e` is fixed because its inputs are the completion snapshot; whether it
+   is split follows the name, which decision 8 freezes 7 days after
+   completion. For a donation class it moves whenever the teacher
    re-records `donationTotal`, as that class's earnings already do today.
    Because `e` is what completion actually billed, a class that ran below its
    minimum passes its shortfall (`billAtLeastMinimum`,
@@ -122,20 +123,31 @@ check.
    minimum only when someone leaves for free after the check: a promotion
    grace, or the teacher removing a student.
 8. **On an own class the name may be set, changed or cleared while the class
-   is `draft`, `open` or `in_progress` and not cancelled. Once `completed` it
-   is frozen.** That is what keeps past months from shifting.
+   is `draft`, `open` or `in_progress` and not cancelled, and for 7 days after
+   it completes (`CalendarEntry.classCompletedAt`). After that it is frozen.**
+   A substitution is usually arranged at the last minute and a class
+   auto-completes 15 minutes after its end, so a teacher who forgot needs a
+   way to put it right. A week is the window: only that week can still shift
+   in the report, and older months stay fixed. A change after completion
+   tells no student (decision 10) and clears `substitutePaidAt` (decision 13),
+   because the amount ticked off is no longer the amount owed to that name.
 9. **Substituted and cancelled are mutually exclusive.** Setting a substitute
    on a cancelled entry is refused. Cancelling a substituted entry (by the
    teacher or by auto-cancel) clears the name in the same write, and the
    normal cancellation message goes out. A `CHECK` on `CalendarEntry` holds
    it.
-10. **Students are told.** Setting, changing or clearing the substitute on a
-    class notifies every registered and waiting student, in the same
-    transaction as the write. It is an essential message (it emails like
-    `class_cancelled` does), not an optional one. A draft class has nobody to
-    tell.
+10. **Students are told, before the class starts.** Setting, changing or
+    clearing the substitute on a class whose start instant is still ahead
+    notifies every registered and waiting student, in the same transaction as
+    the write. It is an essential message (it emails like `class_cancelled`
+    does), not an optional one. Clearing reads as the teacher teaching again.
+    From the class's start on, the write tells nobody: during the class the
+    students are in the room, and after it the message would be news about
+    something already over. A draft class has nobody to tell.
 11. **No new cancellation right.** A student who does not want the substitute
-    cancels under the class's ordinary deadline rules.
+    cancels under the class's ordinary deadline rules, as is usual at
+    studios. A free cancellation would also come out of the substitute's
+    share.
 12. **The preview before choosing.** For a tiered class the Substitute sheet
     shows what the substitute would get at the current number of bookings and
     at a full class, so a teacher who subsidises a class can tell the
@@ -153,9 +165,15 @@ check.
 14. **A substituted studio class leaves income like a cancelled one,** and its
     name stays writable on a past row, alongside `studentCount` and
     `cancelledAt`, because a teacher corrects it after the fact the same way.
-15. **Counts in the report.** A substituted own class still counts as a class
-    and its students as students; its earnings line is `min(0, e)` and its
-    room cost counts as always. A substituted studio class counts nowhere.
+15. **Counts in the report.** A substituted own class is not counted as a
+    class the teacher taught: it is left out of the class count, the
+    students-reached count and the month's class and student columns. Its
+    money stays, because it still goes through the teacher: its earnings line
+    is `min(0, e)` and its room cost counts as always. A substituted studio
+    class counts nowhere. The report's empty state ("Nothing to report yet")
+    is decided by whether any completed class exists, not by the class count,
+    so a teacher whose only completed classes were covered still sees their
+    room costs.
 16. **Wording.** `Substitute: Anna` wherever a label fits, and
     `Anna is teaching this class` in sentences. English only, like the rest of
     the embed (#960 is still open).
@@ -183,7 +201,7 @@ A framework-agnostic service holds set, change and clear for both families,
 and the paid tick. Typed in, typed out, no HTTP.
 
 - Own class: lock `Class`, then the entry. Re-read under the lock. Refuse a
-  cancelled or completed class with a registered code (a new member of
+  cancelled class, or one completed more than 7 days ago, with a registered code (a new member of
   `src/lib/api-error-codes.ts`; tests assert the code). A request whose goal
   already holds (same name, or clearing what is already clear) answers
   `respondUnchanged`, checked after ownership and after the refusal. Write the
@@ -262,12 +280,16 @@ Test-first, as everywhere. The cases that carry the design:
 - The student payment breakdown is identical with and without a substitute.
 - Set, change and clear each notify registered and waiting students once;
   a draft class notifies nobody.
-- Refusals by code: cancelled, completed. Unchanged answers 200.
+- Refusals by code: cancelled, completed more than 7 days ago. Unchanged
+  answers 200. A completed class inside the week accepts a name, tells
+  nobody, and clears the paid tick.
+- Set before the start notifies; set after the start notifies nobody.
 - Cancel and auto-cancel clear the name; the `CHECK` refuses the pair.
 - `listPublicSchedule` carries the name in both modes and both families; a
   substituted class is still returned by `bookable`.
-- Reporting: own substituted class counts with `min(0, e)`; studio substituted
-  class is excluded.
+- Reporting: own substituted class adds `min(0, e)` and its room cost, and
+  is left out of the class and student counts; studio substituted class is
+  excluded; a report whose only completed class is substituted is not empty.
 - A past studio row accepts a name and still refuses a gated field beside it.
 - e2e: substitute an open class with a booking, see it on `/[slug]`, complete
   it, mark the substitute paid.
@@ -285,14 +307,9 @@ Test-first, as everywhere. The cases that carry the design:
 - Where the GDPR export and erasure already walk `CalendarEntry`, and that the
   new column rides along.
 
-## Calls for the owner to check
+## Owner sign-off
 
-Decisions 7–17 were made while writing. The ones most worth a second look:
-
-- **8:** the name is frozen once an own class completes. A teacher who forgets
-  to mark a covered class before it auto-completes cannot add it afterwards.
-- **10 and 11:** students are always told, by essential message, and get no
-  extra right to cancel.
-- **15:** a substituted own class still counts in the class and student
-  counts.
-- **16:** the label reads `Substitute: Anna`, not "Substituted by Anna".
+Decisions 7–17 were approved on 2026-12-18. Of the four flagged for a second
+look, 8 gained the 7-day window, 10 was narrowed to before the class starts,
+15 now leaves covered classes out of the counts, and 11 and 16 stand as
+written.
