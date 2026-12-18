@@ -534,6 +534,33 @@ describe('class transitions (DB, timezone-aware)', () => {
     }
   });
 
+  // #986. A covered class goes through the check like any other, and the
+  // entry cannot hold a cancellation and a name together.
+  it('auto-cancels a substituted class, clears the name, and tells the booked student once', async () => {
+    const cls = await makeClass({ autoCancelCheck: 'HOURS_2' });
+    await prisma.calendarEntry.update({ where: { id: cls.calendarEntry.id }, data: { substituteName: 'Anna' } });
+    await prisma.registration.create({
+      data: { classId: cls.id, studentId, tierAtBooking: 3, status: 'registered' },
+    });
+
+    try {
+      const scoped = scopeSweep(prisma, { Class: { id: { in: [cls.id] } } });
+      expect(await autoCancelClasses(scoped.db, new Date('2026-07-20T15:00:00Z'))).toBe(1);
+
+      const entry = await prisma.calendarEntry.findUniqueOrThrow({ where: { id: cls.calendarEntry.id } });
+      expect(entry.cancelledAt).not.toBeNull();
+      expect(entry.substituteName).toBeNull();
+      const told = await prisma.notification.findMany({
+        where: { recipientType: 'student', recipientId: studentId, relatedClassId: cls.id },
+      });
+      expect(told.map((n) => n.type)).toEqual(['class_cancelled']);
+    } finally {
+      await prisma.notification.deleteMany({ where: { relatedClassId: cls.id } });
+      await prisma.registration.deleteMany({ where: { classId: cls.id } });
+      await prisma.calendarEntry.deleteMany({ where: { classes: { some: { id: cls.id } } } });
+    }
+  });
+
   it('does not auto-cancel before the local check window opens', async () => {
     const cls = await makeClass({ autoCancelCheck: 'HOURS_2' });
 

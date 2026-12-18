@@ -81,7 +81,10 @@ export const POST = withErrorHandler(async (
         cancelledAt: null,
         classes: { some: { status: { in: ['draft', 'open'] } } },
       },
-      data: { cancelledAt: new Date() },
+      // A cancelled entry carries no substitute
+      // (`CalendarEntry_not_cancelled_and_substituted`), so the name goes in
+      // the write that cancels.
+      data: { cancelledAt: new Date(), substituteName: null },
     });
     if (updated.count === 0) {
       // Re-read under the lock rather than naming `cls`, the handler's

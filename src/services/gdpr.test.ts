@@ -4188,3 +4188,75 @@ describe('exports carry the donation fields (#912)', () => {
     });
   });
 });
+
+/** #986: a substitute's name is a third person's, typed by the teacher. */
+describe('substitute names in the teacher export and erasure (#986)', () => {
+  const prisma = createPrismaClient();
+  const suffix = `gdpr-sub-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  const teacherIds: string[] = [];
+  const accountIds: string[] = [];
+  const economics = { roomCost: 0, minRate: 15, targetRate: 25, minStudents: 1, maxStudents: 10 };
+
+  async function makeTeacher(tag: string): Promise<string> {
+    const email = `${suffix}-${tag}@test.local`;
+    const t = await prisma.teacher.create({
+      data: {
+        firstName: 'Sub', lastName: 'Teacher', email, account: { create: { email } }, bio: '',
+        pageSlug: `${suffix}-${tag}`, defaultTimezone: 'UTC',
+      },
+      select: { id: true, accountId: true },
+    });
+    teacherIds.push(t.id);
+    accountIds.push(t.accountId);
+    return t.id;
+  }
+
+  /** A named class of the teacher's; returns its entry id. */
+  async function namedClass(
+    teacherId: string,
+    date: Date,
+    status: 'open' | 'in_progress' | 'completed',
+    name: string,
+  ): Promise<string> {
+    const cls = await createClassFixture(prisma, {
+      teacherId, teacherRoomId: null, format: 'online', classType: 'Covered flow',
+      date, startTime: hhmmToTime('18:00'), durationMinutes: 60, ...economics, status,
+    });
+    await prisma.calendarEntry.update({ where: { id: cls.calendarEntry.id }, data: { substituteName: name } });
+    return cls.calendarEntry.id;
+  }
+
+  async function namedStudio(teacherId: string, date: Date, name: string): Promise<string> {
+    const sc = await createStudioClassFixture(prisma, {
+      teacherId, classType: 'Covered studio', date, startTime: hhmmToTime('09:00'), durationMinutes: 60,
+      location: 'Studio', hourlyRate: 40,
+    });
+    await prisma.calendarEntry.update({ where: { id: sc.calendarEntry.id }, data: { substituteName: name } });
+    return sc.calendarEntry.id;
+  }
+
+  const today = () => startOfLocalDay(new Date(), 'UTC');
+  const daysFromToday = (n: number) => new Date(today().getTime() + n * 24 * 60 * 60 * 1000);
+  const entry = (id: string) => prisma.calendarEntry.findUniqueOrThrow({ where: { id } });
+
+  afterAll(async () => {
+    await prisma.calendarEntry.deleteMany({ where: { teacherId: { in: teacherIds } } });
+    await prisma.teacher.deleteMany({ where: { id: { in: teacherIds } } });
+    await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
+    await prisma.$disconnect();
+  });
+
+  it('erasure cancels a substituted upcoming class and a future studio class, and clears both names', async () => {
+    const teacherId = await makeTeacher('cancelled');
+    const upcoming = await namedClass(teacherId, daysFromToday(30), 'open', 'Anna');
+    const studio = await namedStudio(teacherId, daysFromToday(31), 'Bram');
+
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+
+    for (const id of [upcoming, studio]) {
+      const row = await entry(id);
+      expect(row.cancelledAt).not.toBeNull();
+      expect(row.substituteName).toBeNull();
+    }
+  }, 20_000);
+});

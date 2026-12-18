@@ -190,6 +190,9 @@ export const PUT = withErrorHandler(async (
             : null,
         }
       : {}),
+    // A cancelled entry carries no substitute
+    // (`CalendarEntry_not_cancelled_and_substituted`).
+    ...(cancelledAt ? { substituteName: null } : {}),
   };
 
   // `CalendarEntry_teacher_slot_excl` is `EXCLUDE USING gist ("teacherId"

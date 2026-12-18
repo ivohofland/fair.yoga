@@ -1502,7 +1502,9 @@ export async function deleteTeacherAccount(
             cancelledAt: null,
             classes: { some: { status: { in: [...CANCELLABLE_STATUSES] } } },
           },
-          data: { cancelledAt: new Date() },
+          // A cancelled entry carries no substitute
+          // (`CalendarEntry_not_cancelled_and_substituted`).
+          data: { cancelledAt: new Date(), substituteName: null },
         });
 
         if (cancelled.count === 0) {
@@ -1595,7 +1597,7 @@ export async function deleteTeacherAccount(
           cancelledAt: null,
           date: { gt: startOfLocalDay(new Date(), teacher.defaultTimezone) },
         },
-        data: { cancelledAt: new Date() },
+        data: { cancelledAt: new Date(), substituteName: null },
       });
 
       // `isActive`/`isArchived` live on `ScheduleRule` now (issue 298), kept

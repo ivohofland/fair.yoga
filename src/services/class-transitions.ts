@@ -496,7 +496,9 @@ export async function autoCancelClasses(
             cancelledAt: null,
             classes: { some: { status: 'open', autoCancelDecidedAt: null } },
           },
-          data: { cancelledAt: new Date() },
+          // A cancelled entry carries no substitute
+          // (`CalendarEntry_not_cancelled_and_substituted`).
+          data: { cancelledAt: new Date(), substituteName: null },
         });
         if (updated.count === 0) return false;
         await tx.class.update({
