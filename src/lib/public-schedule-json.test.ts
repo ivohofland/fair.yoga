@@ -15,6 +15,7 @@ function cls(overrides: Partial<PublicClassEntry> = {}): PublicClassEntry {
     start: new Date('2026-11-03T00:00:00Z'),
     durationMinutes: 60,
     classType: 'Vinyasa',
+    substituteName: null,
     location: { format: 'in_person', room: { roomName: 'Studio 2', venueName: 'De Pijp' } },
     pricingMode: 'tiered',
     availability: 'open',
@@ -31,7 +32,7 @@ function studio(overrides: Partial<PublicStudioEntry> = {}): PublicStudioEntry {
   return {
     kind: 'studio', id: 's1', calendarEntryId: 'e2', updatedAt: new Date(0),
     date: new Date('2026-11-02T00:00:00Z'), startTime: new Date('1970-01-01T10:00:00Z'),
-    start: new Date('2026-11-02T09:00:00Z'), durationMinutes: 45, classType: 'Hatha',
+    start: new Date('2026-11-02T09:00:00Z'), durationMinutes: 45, classType: 'Hatha', substituteName: null,
     location: 'The Loft', bookingUrl: null, cancelled: false,
     ...overrides,
   };
@@ -45,11 +46,21 @@ describe('toPublicScheduleJson', () => {
     expect(out.timezone).toBe('America/New_York');
     expect(Object.keys(out.classes[0]!).sort()).toEqual([
       'availability', 'bookingUrl', 'classType', 'durationMinutes', 'id', 'kind', 'location', 'pricing', 'start',
+      'substituteName',
     ]);
     const text = JSON.stringify(out);
     for (const banned of ['videoUrl', '"price"', 'amount', 'spotsLeft', '"teacher"']) {
       expect(text).not.toContain(banned);
     }
+  });
+
+  it('carries the substitute name for either family, and null without one', () => {
+    const out = toPublicScheduleJson(
+      [cls({ substituteName: 'Sam Rivers' }), studio({ substituteName: 'Kim' }), cls({ id: 'c2' })],
+      teacher,
+      ORIGIN,
+    );
+    expect(out.classes.map((c) => c.substituteName)).toEqual(['Sam Rivers', 'Kim', null]);
   });
 
   it('writes the start with the teacher offset on either side of a DST change', () => {

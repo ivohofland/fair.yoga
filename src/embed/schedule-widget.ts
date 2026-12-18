@@ -17,6 +17,7 @@ export type WidgetScheduleJson = {
     start: string;
     durationMinutes: number;
     classType: string;
+    substituteName: string | null;
     location: { format: 'in_person' | 'online'; name: string | null };
     availability: 'open' | 'waitlist' | null;
     pricing: 'tiered' | 'donation' | null;
@@ -185,6 +186,8 @@ const PRICING_HOOK = { tiered: 'income-based', donation: 'pay-what-you-can' } as
 
 function metaLine(c: WidgetClass): string {
   const parts: string[] = [];
+  // A response cached before the field existed carries none.
+  if (c.substituteName) parts.push(`Substitute: ${c.substituteName}`);
   if (c.location.format === 'online') parts.push('Online');
   else if (c.location.name) parts.push(c.kind === 'studio' ? `at ${c.location.name}` : c.location.name);
   parts.push(`${c.durationMinutes} min`);
