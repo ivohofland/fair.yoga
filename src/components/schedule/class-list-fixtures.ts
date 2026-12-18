@@ -82,6 +82,7 @@ export function classRow(
       // fixture has to state what Postgres would compute.
       live: overrides?.cancelled !== true,
       classCompletedAt: null,
+      substituteName: null,
       scheduleRuleId: null,
       createdAt: AT,
       updatedAt: AT,
@@ -112,6 +113,7 @@ export function classRow(
     totalRevenue: null,
     vatTotal: null,
     donationTotal: null,
+    substitutePaidAt: null,
     vatPercent: new Prisma.Decimal(0),
     spotBroadcastAt: null,
     autoCancelDecidedAt: null,

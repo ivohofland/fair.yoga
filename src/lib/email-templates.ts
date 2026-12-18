@@ -164,6 +164,7 @@ const STUDENT_INTROS: Record<NotificationType, string> = {
   payment_charged_back: 'A payment was charged back.',
   refund_failed: 'A refund did not go through.',
   video_link_updated: 'The video link for your class changed.',
+  substitute_changed: 'Who teaches your class changed.',
 };
 
 const TEACHER_INTROS: Partial<Record<NotificationType, string>> = {
@@ -206,6 +207,7 @@ const STUDENT_ACTION_LINKS: Partial<Record<NotificationType, { label: string; pa
   walk_in_added: { label: 'Sign in', path: '/login' },
   class_reminder: { label: STUDENT_BOOKINGS_LABEL, path: STUDENT_BOOKINGS_PATH },
   video_link_updated: { label: STUDENT_BOOKINGS_LABEL, path: STUDENT_BOOKINGS_PATH },
+  substitute_changed: { label: STUDENT_BOOKINGS_LABEL, path: STUDENT_BOOKINGS_PATH },
 };
 
 /**
