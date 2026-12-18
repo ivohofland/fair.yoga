@@ -54,6 +54,7 @@ function readCandidatePage(db: PrismaClient, from: Date, to: Date, afterId: stri
           classType: true,
           date: true,
           startTime: true,
+          substituteName: true,
           teacherId: true,
           teacher: {
             select: { firstName: true, email: true, defaultTimezone: true, classReminder: true, classReminderChannel: true },
@@ -195,7 +196,10 @@ async function remindForClass(db: PrismaClient, cls: Candidate, now: Date, resul
     if (moment === null) continue;
     const title = 'Class reminder';
     // The body never carries the link; the email reads it at send time (`videoLinkForEmail`).
-    const body = `Your ${when} with ${entry.teacher.firstName}.${videoLinkPendingSuffix(cls)}`;
+    // A covered class (#986) says so without a name: the row is stored for a
+    // year, and the booking shows who it is.
+    const who = entry.substituteName === null ? ` with ${entry.teacher.firstName}.` : '. A substitute is teaching this class.';
+    const body = `Your ${when}${who}${videoLinkPendingSuffix(cls)}`;
     const claimed = await db.$transaction(async (tx) => {
       // `Class` before `Registration`, the order `docs/lock-order.md` fixes:
       // the inbox row's `relatedClassId` takes this same lock, and taken there
@@ -231,7 +235,12 @@ async function remindForClass(db: PrismaClient, cls: Candidate, now: Date, resul
   }
 
   const { teacher } = entry;
-  if (cls.teacherReminderSentAt === null && dueMoment(entry, teacher.classReminder, cls.createdAt, start, now) !== null) {
+  // The teacher of a covered class is not teaching it, so it is not theirs to be reminded of (#986).
+  if (
+    entry.substituteName === null &&
+    cls.teacherReminderSentAt === null &&
+    dueMoment(entry, teacher.classReminder, cls.createdAt, start, now) !== null
+  ) {
     const title = 'Class reminder';
     const registered = await db.registration.count({ where: { classId: cls.id, status: 'registered' } });
     const noLink = isVideoLinkPending(cls) ? TEACHER_REMINDER_NO_LINK_COPY : '';

@@ -4259,4 +4259,44 @@ describe('substitute names in the teacher export and erasure (#986)', () => {
       expect(row.substituteName).toBeNull();
     }
   }, 20_000);
+
+  it('the teacher export carries the substitute of a class and of a studio class', async () => {
+    const teacherId = await makeTeacher('export');
+    await namedClass(teacherId, daysFromToday(30), 'open', 'Anna');
+    await namedStudio(teacherId, daysFromToday(31), 'Bram');
+    await createClassFixture(prisma, {
+      teacherId, teacherRoomId: null, format: 'online', classType: 'Own flow',
+      date: daysFromToday(32), startTime: hhmmToTime('18:00'), durationMinutes: 60, ...economics, status: 'open',
+    });
+
+    const exported = await exportTeacherData(prisma, teacherId);
+    expect(exported!.classes.map((c) => [c.classType, c.substituteName]).sort()).toEqual([
+      ['Covered flow', 'Anna'],
+      ['Own flow', null],
+    ]);
+    expect(exported!.studioClasses.map((c) => c.substituteName)).toEqual(['Bram']);
+  });
+
+  it('erasure leaves no name on a completed class, one in progress, or a past or today\'s studio entry', async () => {
+    const teacherId = await makeTeacher('kept');
+    const kept = {
+      completed: await namedClass(teacherId, daysFromToday(-3), 'completed', 'Anna'),
+      inProgress: await namedClass(teacherId, daysFromToday(-1), 'in_progress', 'Bram'),
+      pastStudio: await namedStudio(teacherId, daysFromToday(-2), 'Cleo'),
+      todayStudio: await namedStudio(teacherId, daysFromToday(0), 'Dana'),
+    };
+    // A decoy the pass must not reach: another teacher's named class.
+    const otherId = await makeTeacher('decoy');
+    const decoy = await namedClass(otherId, daysFromToday(-3), 'completed', 'Eli');
+
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+
+    for (const [label, id] of Object.entries(kept)) {
+      const row = await entry(id);
+      expect(row.substituteName, label).toBeNull();
+      // These are not cancelled by the erasure: they stay as income records.
+      expect(row.cancelledAt, label).toBeNull();
+    }
+    expect((await entry(decoy)).substituteName).toBe('Eli');
+  }, 20_000);
 });

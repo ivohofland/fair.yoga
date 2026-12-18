@@ -724,6 +724,12 @@ completion. The `CHECK` was added by `20261218210308_substitute_teacher`; the
 migration of its own because PostgreSQL cannot use an enum value in the
 transaction that adds it. The rules for who may write the name and when are
 in `docs/superpowers/specs/2026-12-16-substitute-teacher-design.md`.
+The name is personal data about a third person: the teacher's export carries
+it, and a teacher's erasure clears it on every entry of both families after
+it commits (`clearTeacherSubstituteNames`, `services/gdpr.ts`), since the
+entries an erasure does not cancel outlive it. A class reminder for a covered
+class tells the student a substitute is teaching, without a name, and the
+teacher gets none.
 
 **An entry with no child holds a slot nobody can see, and nothing in the schema
 forbids one.** Every entry is meant to have exactly one child. There is no

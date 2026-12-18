@@ -497,6 +497,36 @@ describe('processClassReminders (DB)', () => {
     expect(await stampOf(registration.id)).toBeNull();
   });
 
+  describe('a class a substitute is teaching (#986)', () => {
+    const cover = (f: Fixture) =>
+      prisma.calendarEntry.updateMany({ where: { classes: { some: { id: f.classId } } }, data: { substituteName: 'Sam Rivers' } });
+
+    it('reminds the student that a substitute is teaching, without either name', async () => {
+      const f = await seed({ classReminder: 'off' });
+      await cover(f);
+      const { student } = await book(f, { classReminder: 'morning_of', classReminderChannel: 'inbox_and_email' });
+
+      expect((await run(f, MORNING)).studentReminders).toBe(1);
+
+      const rows = await studentRows(student.id);
+      expect(rows[0]!.body).toBe('Your Flow on Wednesday, 10 Jun at 18:00. A substitute is teaching this class.');
+      expect(mailTo(student.email).html).toContain('A substitute is teaching this class.');
+      expect(mailTo(student.email).html).not.toContain('Sam');
+    });
+
+    it('does not remind the teacher, who is not teaching it, and leaves the stamp unset', async () => {
+      const f = await seed({ classReminder: 'morning_of', classReminderChannel: 'inbox_and_email' });
+      await cover(f);
+      await book(f, { classReminder: 'off' });
+
+      expect((await run(f, MORNING)).teacherReminders).toBe(0);
+
+      expect(await teacherRows(f.teacherId)).toHaveLength(0);
+      const cls = await prisma.class.findUniqueOrThrow({ where: { id: f.classId } });
+      expect(cls.teacherReminderSentAt).toBeNull();
+    });
+  });
+
   it('reminds the teacher once, with the registration count', async () => {
     const f = await seed({ classReminder: 'morning_of', classReminderChannel: 'inbox_and_email' });
     await book(f, { classReminder: 'off' });
