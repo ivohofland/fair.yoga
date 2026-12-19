@@ -52,6 +52,7 @@ const makeClass = ({ startTime, ...data }: {
   date: Date;
   startTime: string;
   cancelledAt?: Date | null;
+  substituteName?: string | null;
   hourlyRate?: number;
   durationMinutes?: number;
 }) =>
@@ -321,6 +322,23 @@ describe('the studio class page: what the removal claims it costs', () => {
     // page passes, so it is what follows. An unanchored `":67.5` would also
     // match 67.55 or 675.
     expect(html).toContain('\\"earningsAtRisk\\":67.5}');
+  });
+
+  /**
+   * #986: reporting leaves a covered studio class out, money included, so a
+   * covered class dated today is inside reporting's window and still claims
+   * nothing.
+   */
+  it('claims nothing for a covered manual class dated today, which reporting does not count', async () => {
+    const sc = await makeClass({
+      scheduleRuleId: null,
+      date: startOfLocalDay(new Date(), TZ),
+      startTime: '04:00',
+      substituteName: 'Anna',
+    });
+    const html = await page(sc.id);
+    expect(html).toContain('Remove this class');
+    expect(html).toContain('\\"earningsAtRisk\\":null');
   });
 });
 

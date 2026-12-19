@@ -93,7 +93,9 @@ export default async function StudioClassDetailPage({
 
   const endOfToday = startOfLocalDay(new Date(), session.defaultTimezone);
   endOfToday.setUTCHours(23, 59, 59, 999);
-  const countsTowardEarnings = entry.cancelledAt === null && entry.date <= endOfToday;
+  // A covered studio class earned this teacher nothing (#986).
+  const countsTowardEarnings =
+    entry.cancelledAt === null && entry.substituteName === null && entry.date <= endOfToday;
   const earningsAtRisk = countsTowardEarnings
     ? (Number(studioClass.hourlyRate) * entry.durationMinutes) / 60
     : null;
