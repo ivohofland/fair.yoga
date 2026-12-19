@@ -5,11 +5,6 @@
     "verifiedAt": "2026-11-04",
     "note": "The back link's href moved from / to /schedule; its label and position are unchanged"
   },
-  "login": {
-    "sourceSha256": "a079098cdcb3ddb9ec21f6736f10e10b6c1458a93d86f6d7dc01650bc3e28c3c",
-    "baselineSha256": "508104cd42cf4dd111aaa24d8dd059288acd8d72012df409ab64dbc1a861b5e3",
-    "verifiedAt": "2026-10-13"
-  },
   "public-page": {
     "sourceSha256": "7de2b4e5c48860da795793c385a506ffea723c263a9e6a457c17cbb5d0553881",
     "baselineSha256": "bd49541dbb0465ba062c51b301664657d2c17725164dc96d99384bf528363d43",
