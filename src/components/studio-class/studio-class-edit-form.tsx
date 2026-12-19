@@ -30,12 +30,12 @@ export interface StudioClassEditInitial {
 type UpdateStudioClassWire = z.infer<typeof updateStudioClassSchema>;
 
 /**
- * Wire fields this form deliberately does not own: `StudentCountEditor` and
- * `CancelStudioClassButton` write them from the detail page, each with its own
- * gate. Naming them is what lets the forward pin below stay exhaustive without
+ * Wire fields this form deliberately does not own: `StudentCountEditor`,
+ * `CancelStudioClassButton` and `StudioSubstituteControl` write them from the
+ * detail page, each with its own gate. Naming them is what lets the forward pin below stay exhaustive without
  * claiming this form should render them.
  */
-type OwnedElsewhere = 'studentCount' | 'cancelledAt';
+type OwnedElsewhere = 'studentCount' | 'cancelledAt' | 'substituteName';
 
 /**
  * #81's pins, which this form needs for the reason #276 exists: `classType`

@@ -67,6 +67,23 @@ describe('GET /[slug] (page) — the public class list', () => {
     expect(html.includes(STARTED), 'started class listed').toBe(false);
   });
 
+  it('names the substitute on the card and on the booking page, and the class stays bookable (#986)', async () => {
+    const tr = await prisma.teacherRoom.findFirstOrThrow({ where: { teacherId } });
+    const inTwoDays = new Date(Date.now() + 2 * 24 * 60 * 60_000);
+    const covered = await createClassFixture(prisma, {
+      teacherId, teacherRoomId: tr.id, roomCost: 20, minRate: 10, targetRate: 30, minStudents: 2, maxStudents: 10,
+      status: 'open', classType: `Covered${suffix.replace(/\W/g, '')}`,
+      date: new Date(`${inTwoDays.toISOString().slice(0, 10)}T00:00:00Z`), startTime: hhmmToTime('10:00'),
+      durationMinutes: 60, substituteName: 'Sam <b>Rivers</b>',
+    });
+    const list = await (await fetch(`${BASE_URL}/${slug}`, { headers: freshIp() })).text();
+    expect(list).toContain('Substitute: Sam &lt;b&gt;Rivers&lt;/b&gt;');
+    expect(list).toContain(`/${slug}/book/${covered.id}`);
+    const book = await fetch(`${BASE_URL}/${slug}/book/${covered.id}`, { headers: freshIp() });
+    expect(book.status).toBe(200);
+    expect(await book.text()).toContain('Sam &lt;b&gt;Rivers&lt;/b&gt; is teaching this class');
+  });
+
   it('links the calendar feed only while sharing is on, and the href holds the key', async () => {
     const before = await (await fetch(`${BASE_URL}/${slug}`, { headers: freshIp() })).text();
     expect(before).not.toContain('webcal://');

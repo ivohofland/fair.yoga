@@ -144,6 +144,7 @@ enum NotificationType {
   payment_refunded
   video_link_updated
   donation_invitation
+  substitute_changed
 }
 
 enum InvitationStatus {
@@ -739,6 +740,10 @@ model Class {
   /// What a donation class's students gave in total, as the teacher recorded it.
   /// NULL is "not recorded", distinct from 0.
   donationTotal        Decimal?        @db.Decimal(10, 2)
+  /// The teacher's private tick that the substitute's share of this class was
+  /// settled (#986). Shown to nobody else. Which writes clear it:
+  /// `docs/data-model.md` (Class, substitute_paid_at).
+  substitutePaidAt     DateTime?
   createdAt            DateTime        @default(now())
   updatedAt            DateTime        @updatedAt
 
@@ -1044,6 +1049,12 @@ model CalendarEntry {
   /// cancellation is terminal, a `StudioClass` one is reversible, and #279's
   /// cancel-versus-remove rule is in `studio-class-deletion.ts`.
   cancelledAt DateTime?
+
+  /// Who teaches this entry in the teacher's place (#986); null when the
+  /// teacher does. A typed name, not an account. Exclusive with `cancelledAt`
+  /// by `CalendarEntry_not_cancelled_and_substituted`: a covered class is
+  /// live. `docs/data-model.md` (CalendarEntry → Substitute).
+  substituteName String?
 
   /// GENERATED, by Postgres, as `cancelledAt IS NULL`. It exists so a foreign
   /// key can reference liveness — a key needs a real column, and `Class`

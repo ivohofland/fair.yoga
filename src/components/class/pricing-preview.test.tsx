@@ -34,6 +34,7 @@ function makePreviewClass(overrides: Partial<PricingPreviewCls> = {}): PricingPr
     totalRevenue: null,
     vatTotal: null,
     donationTotal: null,
+    substitutePaidAt: null,
     vatPercent: new Prisma.Decimal(0),
     totalStudents: null,
     spotBroadcastAt: null,
@@ -55,7 +56,7 @@ function makePreviewClass(overrides: Partial<PricingPreviewCls> = {}): PricingPr
 describe('PricingPreview', () => {
   it('renders positive estimated earnings with euro sign', () => {
     // 1 student at a minimum of 1 -> minRate (20) applies -> totalCost = 40 + 20 = 60. estimated = 60 - 40 = 20
-    render(<PricingPreview cls={makePreviewClass({ minStudents: 1 })} />);
+    render(<PricingPreview substituteName={null} cls={makePreviewClass({ minStudents: 1 })} />);
     expect(screen.getByText('€20.00')).toBeInTheDocument();
   });
 
@@ -63,6 +64,7 @@ describe('PricingPreview', () => {
     // minRate: -4, roomCost: 40 -> totalCost = 40 + (-4) = 36. estimated = 36 - 40 = -4.00 -> −€4.00
     render(
       <PricingPreview
+        substituteName={null}
         cls={makePreviewClass({
           minStudents: 1,
           minRate: new Prisma.Decimal('-4.00'),
@@ -76,6 +78,7 @@ describe('PricingPreview', () => {
   it('renders negative minRate with minus sign before euro sign', () => {
     render(
       <PricingPreview
+        substituteName={null}
         cls={makePreviewClass({
           minRate: new Prisma.Decimal('-20.00'),
           targetRate: new Prisma.Decimal('60.00'),
@@ -97,7 +100,7 @@ describe('PricingPreview', () => {
         { id: 'r2', status: 'registered', tierAtBooking: 3 },
       ],
     });
-    render(<PricingPreview cls={cls} />);
+    render(<PricingPreview substituteName={null} cls={cls} />);
     expect(screen.getByText('−€11.92')).toBeInTheDocument();
     expect(screen.getByText('€7.12')).toBeInTheDocument();
     expect(screen.getByText('€10.96')).toBeInTheDocument();
@@ -114,7 +117,7 @@ describe('PricingPreview', () => {
         { id: 'r3', status: 'late_cancel', tierAtBooking: 2 },
       ],
     });
-    render(<PricingPreview cls={cls} />);
+    render(<PricingPreview substituteName={null} cls={cls} />);
     expect(screen.getByText(/Based on 2 registered students$/)).toBeInTheDocument();
   });
 
@@ -134,7 +137,7 @@ describe('PricingPreview', () => {
       { roomCost: 20, minRate: 40, targetRate: 80, minStudents: 2, maxStudents: 10, vatPercent: 0 },
       [2, 4],
     );
-    render(<PricingPreview cls={cls} />);
+    render(<PricingPreview substituteName={null} cls={cls} />);
     expect(screen.getByText('€40.00')).toBeInTheDocument();
     expect(screen.getByText(formatMoney(billed[0]!.price, 'EUR'))).toBeInTheDocument();
   });
@@ -157,7 +160,7 @@ describe('PricingPreview', () => {
     }
 
     it('names no VAT at 0%', () => {
-      render(<PricingPreview cls={makePreviewClass(VAT_CLS)} />);
+      render(<PricingPreview substituteName={null} cls={makePreviewClass(VAT_CLS)} />);
       expect(screen.queryByText(/VAT/)).toBeNull();
     });
 
@@ -174,7 +177,7 @@ describe('PricingPreview', () => {
         },
         [1, 3],
       );
-      render(<PricingPreview cls={cls} />);
+      render(<PricingPreview substituteName={null} cls={cls} />);
 
       expect(screen.getByText('Estimated earnings (excl. VAT)').nextElementSibling?.textContent).toBe(
         formatMoney(earningsCents / 100, 'EUR'),
@@ -187,17 +190,45 @@ describe('PricingPreview', () => {
 
 describe('PricingPreview, online (#911)', () => {
   it('shows the room cost line for a class in a room', () => {
-    render(<PricingPreview cls={makePreviewClass()} />);
+    render(<PricingPreview substituteName={null} cls={makePreviewClass()} />);
     expect(screen.getByText('Room cost')).toBeInTheDocument();
   });
 
   it('leaves the room cost line out for an online class', () => {
     render(
       <PricingPreview
+        substituteName={null}
         cls={makePreviewClass({ format: 'online', teacherRoomId: null, roomCost: new Prisma.Decimal(0) })}
       />,
     );
     expect(screen.queryByText('Room cost')).toBeNull();
     expect(screen.getByText('Rate')).toBeInTheDocument();
+  });
+});
+
+describe('PricingPreview, a covered class (#986)', () => {
+  const own = () => screen.getByText('Estimated earnings').nextElementSibling?.textContent;
+
+  it('shows the estimate going to the substitute and the teacher at zero', () => {
+    render(<PricingPreview substituteName="Sam" cls={makePreviewClass({ minStudents: 1 })} />);
+    expect(screen.getByText('For Sam (estimate)').nextElementSibling?.textContent).toBe('€20.00');
+    expect(own()).toBe('€0.00');
+  });
+
+  it('leaves a shortfall with the teacher', () => {
+    render(
+      <PricingPreview
+        substituteName="Sam"
+        cls={makePreviewClass({ minStudents: 1, minRate: new Prisma.Decimal('-4.00') })}
+      />,
+    );
+    expect(screen.getByText('For Sam (estimate)').nextElementSibling?.textContent).toBe('€0.00');
+    expect(own()).toBe('−€4.00');
+  });
+
+  it('shows no substitute line without one', () => {
+    render(<PricingPreview substituteName={null} cls={makePreviewClass({ minStudents: 1 })} />);
+    expect(screen.queryByText(/^For /)).toBeNull();
+    expect(own()).toBe('€20.00');
   });
 });

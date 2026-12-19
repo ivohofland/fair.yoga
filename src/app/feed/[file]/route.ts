@@ -4,6 +4,7 @@ import { respondError, withErrorHandler } from '@/lib/api-utils';
 import { formatRoomLocation } from '@/lib/format';
 import { buildIcs, type IcsEvent } from '@/lib/ics';
 import { getCachedSchedule } from '@/lib/public-schedule-cache';
+import { substituteLabel } from '@/lib/substitute-copy';
 import { checkIpRateLimit, clientIp, respondRateLimited } from '@/lib/rate-limit';
 import { listPublicSchedule, type PublicScheduleEntry } from '@/services/public-schedule';
 import { SHARE_KEY_PATTERN, teacherByShareKey } from '@/services/schedule-share';
@@ -21,7 +22,7 @@ function toEvent(e: PublicScheduleEntry, pageSlug: string, origin: string): IcsE
     uid: `${e.calendarEntryId}@fair.yoga`,
     start: e.start,
     durationMinutes: e.durationMinutes,
-    summary: e.classType,
+    summary: e.substituteName === null ? e.classType : `${e.classType} (${substituteLabel(e.substituteName)})`,
     cancelled: e.cancelled,
     sequence: Math.floor(e.updatedAt.getTime() / 1000),
     lastModified: e.updatedAt,

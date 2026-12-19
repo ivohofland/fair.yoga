@@ -31,6 +31,7 @@ function row(over: Partial<Row>): Row {
     start: '2026-11-03T19:00:00+01:00',
     durationMinutes: 75,
     classType: 'Vinyasa',
+    substituteName: null,
     location: { format: 'in_person', name: 'De Pijp' },
     availability: 'open',
     pricing: 'tiered',
@@ -175,6 +176,25 @@ describe.each(THEMES)('renderSchedule (%s)', (theme) => {
     expect(root.querySelector('img')).toBeNull();
     expect(root.querySelector('.fy-type')?.textContent).toBe(XSS);
     expect(root.querySelector('.fy-meta')?.textContent).toContain(XSS);
+  });
+
+  it('names the substitute first in the row detail, as literal text', () => {
+    const root = rendered(theme, {
+      timezone: 'Europe/Amsterdam',
+      classes: [row({ substituteName: XSS }), row({ id: 'c2', classType: 'Yin' })],
+    });
+    expect(root.querySelector('img')).toBeNull();
+    expect(rowOf(root, 'Vinyasa').querySelector('.fy-meta')?.textContent).toBe(
+      `Substitute: ${XSS} · De Pijp · 75 min · Income-based`,
+    );
+    expect(rowOf(root, 'Yin').querySelector('.fy-meta')?.textContent).toBe('De Pijp · 75 min · Income-based');
+  });
+
+  it('renders a row whose response predates the substitute field', () => {
+    const old: Partial<Row> = row({});
+    delete old.substituteName;
+    const root = rendered(theme, { timezone: 'Europe/Amsterdam', classes: [old as Row] });
+    expect(rowOf(root, 'Vinyasa').querySelector('.fy-meta')?.textContent).toBe('De Pijp · 75 min · Income-based');
   });
 
   it('says so in one line when there are no classes', () => {

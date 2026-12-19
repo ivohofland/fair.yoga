@@ -24,7 +24,9 @@ function visibleText(el: Element): string {
   return out;
 }
 
-function studioRow(overrides?: { cancelled?: boolean; studentCount?: number | null }): StudioClassWithEntry {
+function studioRow(
+  overrides?: { cancelled?: boolean; studentCount?: number | null; substituteName?: string },
+): StudioClassWithEntry {
   return {
     id: 'sc-1',
     calendarEntryId: 'entry-sc-1',
@@ -40,6 +42,7 @@ function studioRow(overrides?: { cancelled?: boolean; studentCount?: number | nu
       cancelledAt: overrides?.cancelled === true ? AT : null,
       live: overrides?.cancelled !== true,
       classCompletedAt: null,
+      substituteName: overrides?.substituteName ?? null,
       scheduleRuleId: null,
       createdAt: AT,
       updatedAt: AT,
@@ -92,6 +95,29 @@ describe('ClassCard', () => {
     const { container } = render(<ClassCard cls={online} isPast={false} />);
     expect(screen.getByText(/^Online/)).toBeTruthy();
     expect(container.innerHTML).not.toContain('meet.example');
+  });
+});
+
+describe('the substitute line (#986)', () => {
+  it('names the substitute on a class card as plain text, and shows nothing without one', () => {
+    const row = classRow('cls-1', 'open', []);
+    const { rerender } = render(
+      <ClassCard cls={{ ...row, calendarEntry: { ...row.calendarEntry, substituteName: 'Sam Rivers' } }} isPast={false} />,
+    );
+    const line = screen.getByText('Substitute: Sam Rivers');
+    expect(line.tagName).toBe('P');
+    expect(line.className).not.toMatch(/\bbg-/);
+    rerender(<ClassCard cls={row} isPast={false} />);
+    expect(screen.queryByText(/Substitute:/)).toBeNull();
+  });
+
+  it('names the substitute on a studio card, and does not ask a covered past class for a count', () => {
+    const { rerender } = render(<StudioClassCard sc={studioRow({ substituteName: 'Kim' })} isPast />);
+    expect(screen.getByText('Substitute: Kim')).toBeTruthy();
+    expect(screen.queryByText(/add student count/)).toBeNull();
+    rerender(<StudioClassCard sc={studioRow()} isPast />);
+    expect(screen.queryByText(/Substitute:/)).toBeNull();
+    expect(screen.getByText(/add student count/)).toBeTruthy();
   });
 });
 

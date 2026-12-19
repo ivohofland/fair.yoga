@@ -525,6 +525,20 @@ const signedMoneyField = () =>
 const capacityField = () =>
   z.number().int().positive().max(CAPACITY_MAX, CAPACITY_MESSAGE);
 
+/**
+ * A substitute's name (#986): one line, trimmed, at most `NAME_MAX`. An empty
+ * or blank value, like `null`, means no substitute.
+ */
+export function substituteNameField(): z.ZodType<string | null> {
+  return z.union([z.null(), singleLineText(NAME_MAX).transform((name) => (name === '' ? null : name))]);
+}
+
+/** `PUT /api/classes/[id]/substitute`'s wire shape. */
+export const classSubstituteSchema = z.object({ name: substituteNameField() }).strict();
+
+/** `PUT /api/classes/[id]/substitute-paid`'s wire shape. */
+export const substitutePaidSchema = z.object({ paid: z.boolean() }).strict();
+
 /** What a donation class took in (#912); `null` clears the recorded total. */
 export const donationTotalSchema = z.object({ amount: moneyField().nullable() }).strict();
 
@@ -842,6 +856,7 @@ export const updateStudioClassSchema = z.object({
   hourlyRate: moneyField().optional(),
   bookingUrl: bookingUrlField(),
   cancelledAt: z.string().datetime().nullable().optional(),
+  substituteName: substituteNameField().optional(),
 }).strict();
 
 // ============================================================================

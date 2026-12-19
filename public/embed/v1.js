@@ -103,6 +103,8 @@ function timeRange(c) {
 const PRICING_HOOK = { tiered: 'income-based', donation: 'pay-what-you-can' };
 function metaLine(c) {
     const parts = [];
+    if (c.substituteName)
+        parts.push(`Substitute: ${c.substituteName}`);
     if (c.location.format === 'online')
         parts.push('Online');
     else if (c.location.name)

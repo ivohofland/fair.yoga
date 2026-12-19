@@ -127,6 +127,24 @@ describe('listPublicSchedule (DB)', () => {
     expect(row).toMatchObject({ kind: 'studio', bookingUrl: 'https://studio.example/book', location: 'Elsewhere' });
   });
 
+  it('carries the substitute name in both modes for both families, and keeps the class bookable (#986)', async () => {
+    const c = await createClassFixture(prisma, {
+      teacherId, teacherRoomId: (await prisma.teacherRoom.findFirstOrThrow({ where: { teacherId } })).id,
+      classType: 'covered', date: day(12), startTime: hhmmToTime('10:00'), durationMinutes: 30, ...own,
+      status: 'open', substituteName: 'Sam Rivers',
+    });
+    const s = await createStudioClassFixture(prisma, {
+      teacherId, classType: 'studio-covered', date: day(13), startTime: hhmmToTime('10:00'),
+      durationMinutes: 30, location: 'X', hourlyRate: 40, substituteName: 'Kim',
+    });
+    for (const mode of [{ kind: 'bookable', weeks: null }, { kind: 'calendar', weeks: 4 }] as const) {
+      const list = await listPublicSchedule(prisma, input({ mode, includeStudio: true }));
+      expect(list.find((e) => e.id === c.id)).toMatchObject({ substituteName: 'Sam Rivers', cancelled: false });
+      expect(list.find((e) => e.id === s.id)?.substituteName).toBe('Kim');
+      expect(list.find((e) => e.id === ids.open)?.substituteName).toBeNull();
+    }
+  });
+
   it('reads waitlist when full, and ignores a late cancel', async () => {
     const list = await listPublicSchedule(prisma, input({ mode: { kind: 'bookable', weeks: null } }));
     const avail = (id: string) => {

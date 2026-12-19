@@ -1789,7 +1789,7 @@ describe('/api/studio-classes', () => {
       expect(res.status).toBe(409);
       const json = (await res.json()) as { error: { code: string; message: string } };
       expect(json.error.code).toBe('STUDIO_CLASS_INCOME_RECORD');
-      expect(json.error.message).toContain('student count and cancellation');
+      expect(json.error.message).toContain('student count, substitute and cancellation');
 
       const after = await prisma.studioClass.findUniqueOrThrow({ where: { id: sc.id }, include: { calendarEntry: true } });
       expect(Number(after.hourlyRate)).toBe(45);
@@ -1990,7 +1990,7 @@ describe('/api/studio-classes', () => {
 
     /**
      * Cancellation stays writable on an income record — the `income_record`
-     * refusal PROMISES it ("only its student count and cancellation"), and
+     * refusal PROMISES it ("only its student count, substitute and cancellation"), and
      * until now only the student-count half was pinned. Both directions, since
      * un-cancelling re-enters the partial slot index. A studio cancellation is
      * also what excludes a class from reporting, so a teacher who cannot cancel

@@ -15,6 +15,8 @@ const PRIVATE = `PrivateFlow${clean}`;
 const CANCELLED = `CancelledFlow${clean}`;
 const ONLINE = `OnlineFlow${clean}`;
 const STUDIO = `StudioFlow${clean}`;
+const COVERED = `CoveredFlow${clean}`;
+const COVERED_STUDIO = `CoveredStudio${clean}`;
 const STARTED_AT = startedEarlierToday(60);
 const VIDEO = `https://video.example/room-${clean}`;
 
@@ -65,6 +67,11 @@ describe('GET /feed/[key].ics', () => {
       format: 'online', roomCost: 0, minRate: 10, targetRate: 30, minStudents: 2, maxStudents: 10,
       status: 'open', videoUrl: VIDEO,
     });
+    await createClassFixture(prisma, { ...own, classType: COVERED, date: dayFromNow(6), substituteName: 'Sam; Rivers, Jr' });
+    await createStudioClassFixture(prisma, {
+      teacherId, classType: COVERED_STUDIO, date: dayFromNow(7), startTime: hhmmToTime('10:00'),
+      durationMinutes: 30, location: 'The Loft', hourlyRate: 40, substituteName: 'Kim',
+    });
     if (STARTED_AT !== null) {
       const started = wallSlotAt(STARTED_AT, 'UTC');
       await createClassFixture(prisma, { ...own, classType: STARTED, ...started, durationMinutes: 30, status: 'in_progress' });
@@ -102,6 +109,15 @@ describe('GET /feed/[key].ics', () => {
     const studio = eventFor(await (await feed(`${key}.ics`)).text(), STUDIO)!;
     expect(studio).toContain('LOCATION:The Loft');
     expect(studio).toContain('URL:https://studio.example/book');
+  });
+
+  it('names the substitute in the title, escaped, and keeps the event confirmed (#986)', async () => {
+    const body = await (await feed(`${key}.ics`)).text();
+    const ev = eventFor(body, COVERED)!;
+    expect(ev).toContain(`SUMMARY:${COVERED} (Substitute: Sam\\; Rivers\\, Jr)\r\n`);
+    expect(ev).toContain('STATUS:CONFIRMED');
+    expect(eventFor(body, COVERED_STUDIO)).toContain(`SUMMARY:${COVERED_STUDIO} (Substitute: Kim)\r\n`);
+    expect(eventFor(body, OPEN)).toContain(`SUMMARY:${OPEN}\r\n`);
   });
 
   it('keeps a cancelled class, marked STATUS:CANCELLED', async () => {

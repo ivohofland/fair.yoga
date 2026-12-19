@@ -79,6 +79,7 @@ const CARRIES_VIDEO_LINK = {
   refund_failed: false,
   video_link_updated: true,
   donation_invitation: false,
+  substitute_changed: false,
 } as const satisfies Record<NotificationType, boolean>;
 
 /**
@@ -178,6 +179,9 @@ export function studentNotificationHref(notification: StudentNotificationTarget)
   if (notification.type === 'donation_invitation') {
     return notification.relatedClass ? givePagePath(notification.relatedClass.id) : null;
   }
+  // Its readers hold a seat or a place in the queue; both are listed there,
+  // with the substitute's name.
+  if (notification.type === 'substitute_changed') return STUDENT_BOOKINGS_PATH;
   const cls = notification.relatedClass;
   if (cls && cls.status === 'open' && cls.calendarEntry.cancelledAt === null) {
     return `/${cls.calendarEntry.teacher.pageSlug}/book/${cls.id}`;

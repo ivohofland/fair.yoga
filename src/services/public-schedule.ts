@@ -25,6 +25,8 @@ export type PublicClassEntry = {
   start: Date;
   durationMinutes: number;
   classType: string;
+  /** Who is teaching instead of the teacher, when someone is (#986). */
+  substituteName: string | null;
   location: PublicClassLocation;
   pricingMode: PricingMode;
   availability: 'open' | 'waitlist';
@@ -51,6 +53,8 @@ export type PublicStudioEntry = {
   start: Date;
   durationMinutes: number;
   classType: string;
+  /** Who is teaching instead of the teacher, when someone is (#986). */
+  substituteName: string | null;
   location: string;
   bookingUrl: string | null;
   cancelled: boolean;
@@ -130,6 +134,7 @@ export async function listPublicSchedule(
       start,
       durationMinutes: e.durationMinutes,
       classType: e.classType,
+      substituteName: e.substituteName,
       location: publicClassLocation(cls),
       pricingMode: cls.pricingMode,
       availability: occupied >= cls.maxStudents ? 'waitlist' : 'open',
@@ -162,6 +167,7 @@ export async function listPublicSchedule(
       start,
       durationMinutes: e.durationMinutes,
       classType: e.classType,
+      substituteName: e.substituteName,
       location: sc.location,
       bookingUrl: sc.bookingUrl,
       cancelled: e.cancelledAt !== null,

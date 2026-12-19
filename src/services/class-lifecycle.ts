@@ -775,6 +775,7 @@ export async function completeClass(
             startTime: true,
             durationMinutes: true,
             cancelledAt: true,
+            substituteName: true,
             teacher: { select: { defaultTimezone: true, ...teacherPaymentSelect } },
           },
         },
@@ -895,6 +896,9 @@ export async function completeClass(
     );
     const totalRevenue = billedCents / 100;
     const teacherEarnings = earningsCents / 100;
+    // A covered class states the teacher's own share (#986), and never the name.
+    const covered = cls.calendarEntry.substituteName !== null;
+    const ownEarnings = covered ? Math.min(0, earningsCents) / 100 : teacherEarnings;
 
     await tx.class.update({
       where: { id: classId },
@@ -942,7 +946,7 @@ export async function completeClass(
       recipientId: cls.calendarEntry.teacherId,
       type: 'payment_request' as const,
       title: 'Class completed',
-      body: `${cls.calendarEntry.classType} class on ${formatDayHeader(cls.calendarEntry.date)} at ${timeToHHmm(cls.calendarEntry.startTime)} completed — ${formatMoney(teacherEarnings, cls.currency)} earnings, ${chargedRegistrations.length} payment ${chargedRegistrations.length === 1 ? 'request' : 'requests'} sent.`,
+      body: `${cls.calendarEntry.classType} class on ${formatDayHeader(cls.calendarEntry.date)} at ${timeToHHmm(cls.calendarEntry.startTime)} completed — ${covered ? `a substitute taught it, so your own earnings are ${formatMoney(ownEarnings, cls.currency)}` : `${formatMoney(teacherEarnings, cls.currency)} earnings`}, ${chargedRegistrations.length} payment ${chargedRegistrations.length === 1 ? 'request' : 'requests'} sent.`,
       relatedClassId: cls.id,
     });
     await createBulkNotifications(tx, notifications);
