@@ -4299,4 +4299,48 @@ describe('substitute names in the teacher export and erasure (#986)', () => {
     }
     expect((await entry(decoy)).substituteName).toBe('Eli');
   }, 20_000);
+
+  it('a repeated erasure clears a name an earlier one left, and still reports already-erased', async () => {
+    const teacherId = await makeTeacher('repeat');
+    const completed = await namedClass(teacherId, daysFromToday(-3), 'completed', 'Anna');
+    const pastStudio = await namedStudio(teacherId, daysFromToday(-2), 'Bram');
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+    // What a failed first pass would have left.
+    await prisma.calendarEntry.updateMany({
+      where: { id: { in: [completed, pastStudio] } },
+      data: { substituteName: 'Left' },
+    });
+
+    await expect(deleteTeacherAccount(prisma, teacherId)).resolves.toEqual({
+      erased: false,
+      reason: 'already-erased',
+    });
+
+    for (const id of [completed, pastStudio]) expect((await entry(id)).substituteName).toBeNull();
+  }, 20_000);
+
+  it('a failed own-class name pass still clears the studio names, and the erasure still reports done', async () => {
+    const teacherId = await makeTeacher('half');
+    const completed = await namedClass(teacherId, daysFromToday(-3), 'completed', 'Anna');
+    const pastStudio = await namedStudio(teacherId, daysFromToday(-2), 'Bram');
+    const original = dbLocks.lockClassRowsOrdered;
+    const spy = vi
+      .spyOn(dbLocks, 'lockClassRowsOrdered')
+      .mockImplementation(async (tx, source) => {
+        if (source.where.sql.includes('substituteName')) throw new Error('injected: name pass lock failed');
+        return original(tx, source);
+      });
+    onTestFinished(() => spy.mockRestore());
+    const logged = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => logged.mockRestore());
+
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+
+    expect((await entry(completed)).substituteName).toBe('Anna');
+    expect((await entry(pastStudio)).substituteName).toBeNull();
+    expect(logged).toHaveBeenCalledWith(
+      expect.objectContaining({ teacherId }),
+      'teacher erasure: the class substitute names were not cleared',
+    );
+  }, 20_000);
 });

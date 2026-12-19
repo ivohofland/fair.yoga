@@ -1796,11 +1796,19 @@ export async function deleteTeacherAccount(
   }
   // #986. After commit only, unlike the links: a name on a completed class
   // decides how its earnings split, so clearing it ahead of an erasure that
-  // then failed would change a live teacher's figures.
+  // then failed would change a live teacher's figures. Each family in its own
+  // try, so one failing leaves the other cleared. Logged, not thrown, for the
+  // same reason as the links; both passes run before the already-erased
+  // return below, so re-running the erasure finishes what a failure left.
   try {
-    await clearTeacherSubstituteNames(db, teacherId);
+    await clearTeacherClassSubstituteNames(db, teacherId);
   } catch (err) {
-    log.error({ err, teacherId }, 'teacher erasure: the substitute names were not cleared');
+    log.error({ err, teacherId }, 'teacher erasure: the class substitute names were not cleared');
+  }
+  try {
+    await clearTeacherStudioSubstituteNames(db, teacherId);
+  } catch (err) {
+    log.error({ err, teacherId }, 'teacher erasure: the studio substitute names were not cleared');
   }
   if (committed === null) return { erased: false, reason: 'already-erased' };
   const { skipped: skippedClassIds, droppedGrant } = committed;
@@ -1970,23 +1978,21 @@ async function clearTeacherClassLinks(
 }
 
 /**
- * Clears the substitute name on every entry of a teacher (#986): it is a
- * third person's name the teacher typed, and the entries the erasure does not
- * cancel outlive it as income records and as their students' bookkeeping.
- * Idempotent, so a repeated erasure finishes what an earlier one left. Throws
- * on failure.
+ * Clears the substitute name on every own-class entry of a teacher (#986): it
+ * is a third person's name the teacher typed, and the entries the erasure does
+ * not cancel outlive it as income records and as their students' bookkeeping.
+ * Idempotent. Throws on failure.
  */
-async function clearTeacherSubstituteNames(db: PrismaClient, teacherId: string): Promise<void> {
+async function clearTeacherClassSubstituteNames(db: PrismaClient, teacherId: string): Promise<void> {
   const named = await db.calendarEntry.findFirst({
-    where: { teacherId, substituteName: { not: null } },
+    where: { teacherId, kind: 'regular', substituteName: { not: null } },
     select: { id: true },
   });
   if (named === null) return;
   await db.$transaction(async (tx) => {
     // VERDICT (#327): `entries: true`. This transaction writes the entry's
-    // `substituteName`, which `setClassSubstitute` and the cancel doors read
-    // and write under the class's lock, so it takes `Class` and then the
-    // entry like they do.
+    // `substituteName`, so it takes `Class` and then the entry, the order
+    // `docs/lock-order.md` fixes for the pair.
     const ids = await lockClassRowsOrdered(tx, {
       join: CLASS_TO_ENTRY_JOIN,
       where: Prisma.sql`e."teacherId" = ${teacherId} AND e."substituteName" IS NOT NULL`,
@@ -1999,8 +2005,14 @@ async function clearTeacherSubstituteNames(db: PrismaClient, teacherId: string):
       });
     }
   });
-  // The studio family is written entry-first everywhere, and this touches no
-  // `StudioClass` row, so it needs no lock beyond the rows it updates.
+}
+
+/**
+ * The studio half of `clearTeacherClassSubstituteNames`, for the same reason.
+ * It touches no `StudioClass` row, so it needs no lock beyond the rows it
+ * updates (`docs/lock-order.md`). Idempotent. Throws on failure.
+ */
+async function clearTeacherStudioSubstituteNames(db: PrismaClient, teacherId: string): Promise<void> {
   await db.calendarEntry.updateMany({
     where: { teacherId, kind: 'studio', substituteName: { not: null } },
     data: { substituteName: null },
