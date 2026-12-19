@@ -7,8 +7,8 @@ import type { ClassPricingInput } from '@/services/pricing';
  * What a substitute would get for a tiered class (#986, decision 12), in
  * whole cents: at the bookings it has now, and if every seat were taken (the
  * empty ones filled at the default tier). Both use the maths completion
- * bills with and stop at zero, so a class below its minimum previews the
- * shortfall it would really carry.
+ * bills with and stop at zero, because a shortfall stays with the teacher
+ * (`substituteSplitCents`).
  */
 export function substitutePreviewCents(
   input: Omit<ClassPricingInput, 'studentTiers'>,

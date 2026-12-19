@@ -726,7 +726,8 @@ transaction that adds it. The rules for who may write the name and when are
 in `docs/superpowers/specs/2026-12-16-substitute-teacher-design.md`.
 The name is personal data about a third person: the teacher's export carries
 it, and a teacher's erasure clears it on every entry of both families after
-it commits (`clearTeacherSubstituteNames`, `services/gdpr.ts`), since the
+it commits (`clearTeacherClassSubstituteNames` and
+`clearTeacherStudioSubstituteNames`, `services/gdpr.ts`), since the
 entries an erasure does not cancel outlive it. A class reminder for a covered
 class tells the student a substitute is teaching, without a name, and the
 teacher gets none.
@@ -796,7 +797,7 @@ child, and the reverse does not.
 | total_revenue | decimal, nullable | Sum of the payments created at completion. A class below its minimum is priced on a pool padded to the minimum, and the padding seats bill no one, so this is less than `(room_cost + min_rate) × (1 + vat_percent / 100)` there (#836) |
 | vat_total | decimal(10,2), nullable | The VAT contained in `total_revenue`: the sum of the class's payments' `vat_amount`, written at completion. A snapshot, like `total_revenue`: `Class_vat_total_snapshot_check` makes it null exactly when `total_revenue` is, and `Class_vat_total_nonnegative_check` keeps it `>= 0` |
 | donation_total | decimal(10,2), nullable | What the teacher recorded for a donation class. NULL is not recorded, distinct from 0. Written only by `recordDonationTotal` (re-derive: `git grep -n donationTotal -- src ':!*.test.*'`); VAT is derived on read, never stored (#912) |
-| substitute_paid_at | datetime, nullable | The teacher's private tick that the substitute's share of this class was settled (#986). Shown to nobody else. Cleared by a name write after completion and by a `recordDonationTotal` that changes the share, because the amount ticked off is then no longer the amount owed |
+| substitute_paid_at | datetime, nullable | The teacher's private tick that the substitute's share of this class was settled (#986). Shown to nobody else. Cleared by a name write after completion (`setClassSubstitute`) and by a `recordDonationTotal` that changes the share, because the amount ticked off is then no longer the amount owed. A teacher's erasure clears the name and leaves the tick |
 | **Timestamps** | | |
 | created_at | datetime | |
 | updated_at | datetime | |

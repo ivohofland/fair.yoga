@@ -525,7 +525,6 @@ const signedMoneyField = () =>
 const capacityField = () =>
   z.number().int().positive().max(CAPACITY_MAX, CAPACITY_MESSAGE);
 
-/** What a donation class took in (#912); `null` clears the recorded total. */
 /**
  * A substitute's name (#986): one line, trimmed, at most `NAME_MAX`. An empty
  * or blank value, like `null`, means no substitute.
@@ -540,6 +539,7 @@ export const classSubstituteSchema = z.object({ name: substituteNameField() }).s
 /** `PUT /api/classes/[id]/substitute-paid`'s wire shape. */
 export const substitutePaidSchema = z.object({ paid: z.boolean() }).strict();
 
+/** What a donation class took in (#912); `null` clears the recorded total. */
 export const donationTotalSchema = z.object({ amount: moneyField().nullable() }).strict();
 
 /** What a teacher changes about their shared schedule (#916). */

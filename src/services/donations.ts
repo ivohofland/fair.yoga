@@ -153,10 +153,10 @@ const toCents = (v: number | null): number | null => (v === null ? null : Math.r
  * Ownership is answered first, before any lock. The rest is decided from a
  * re-read under `lockClassRow`, in the order cancelled, mode, completed, then
  * the unchanged answer. The lock is what lets the write also judge the
- * substitute's paid tick (#986): the share depends on the stored total and on
- * the entry's name, and `setSubstitutePaid` reads both under the same lock. A
- * total that moves the share clears the tick, because the amount ticked off
- * is no longer the amount owed.
+ * substitute's paid tick (#986): the share is decided from the stored total
+ * read under the lock, and a tick exists only on a covered class. A total that
+ * moves the share clears the tick, because the amount ticked off is no longer
+ * the amount owed.
  */
 export async function recordDonationTotal(
   db: PrismaClient,

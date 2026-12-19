@@ -148,7 +148,7 @@ them taking the same pair in opposite sequences is an AB-BA cycle exactly like
 any cross-table one.
 
 Re-derived on 2026-12-18 by `grep -rn 'lockClassRowsOrdered(' src --include='*.ts' | grep -v '\.test\.ts' | grep -vE ':[0-9]+: *(//|\*)'` — the
-helper's definition plus eight callers (the eighth is `clearTeacherSubstituteNames`, #986) — rather than incremented, because a
+helper's definition plus eight callers (the eighth is `clearTeacherClassSubstituteNames`, #986) — rather than incremented, because a
 count stays plausible while its membership moves. A test holds the other half
 (#464):
 `src/lib/db-locks-verdict-census.test.ts` requires every production call site
@@ -416,23 +416,25 @@ in this section's order:
   student notifications in the same transaction, after both locks.
 - `recordDonationTotal` (`services/donations.ts`) takes `lockClassRow` before
   it writes `Class.donationTotal`, because whether it clears the tick is
-  decided from the name and the total it reads there.
+  decided from the total it reads there (a tick exists only on a covered
+  class).
   `src/services/substitute-lock-order.test.ts` holds the entry row on a second
   connection and shows each of these waiting with `Class` already taken.
 - The cancel doors write `substituteName: null` in the statement that writes
   `cancelledAt`, so they add no lock ("`CalendarEntry → Class` is backward"
   below lists them).
-- `clearTeacherSubstituteNames` (`services/gdpr.ts`) runs after a teacher's
-  erasure has committed, in a transaction of its own:
+- `clearTeacherClassSubstituteNames` (`services/gdpr.ts`) runs after a
+  teacher's erasure has committed, in a transaction of its own:
   `lockClassRowsOrdered` with `entries: true`, then one `updateMany` over
   those entries. It runs only after commit, never before, because a name on a
   completed class decides how that class's earnings split.
 
 The studio family has no class row to order against. `PUT
-/api/studio-classes/[id]` writes a name through the entry `updateMany` its
-other fields use, guarded on `cancelledAt IS NULL`, and
-`clearTeacherSubstituteNames` clears studio entries in one `updateMany` that
-touches no `StudioClass` row.
+/api/studio-classes/[id]` writes a name that a body sets without touching
+`cancelledAt` through an entry `updateMany` guarded on `cancelledAt IS NULL`;
+a cleared name, or one in a body that also writes `cancelledAt`, goes through
+the entry `update` the other fields use. `clearTeacherStudioSubstituteNames`
+clears studio entries in one `updateMany` that touches no `StudioClass` row.
 
 Re-derive the writers with:
 
@@ -440,7 +442,8 @@ Re-derive the writers with:
 
 which returned 9 lines on 2026-12-18: one in `substitute.ts`, three cancel
 writes (the cancel route, `autoCancelClasses`, the erasure's class loop), the
-erasure's studio cancel, the two statements of `clearTeacherSubstituteNames`,
+erasure's studio cancel, `clearTeacherClassSubstituteNames` and
+`clearTeacherStudioSubstituteNames`,
 and the studio PUT's spread, which is two lines of one statement
 (`1 + 3 + 1 + 2 + 2 = 9` lines, 8 statements).
 
@@ -3808,7 +3811,8 @@ mentioning `.catch()` with no call site, which the post-commit diagnostic in
   retryable 503 while the session still lives; and after commit, over every
   class, as a backstop for a class that became terminal in between, logged
   rather than thrown because nothing can retry it. The substitute names
-  (#986) follow it after commit, in `clearTeacherSubstituteNames`: see "The
+  (#986) follow it after commit, in `clearTeacherClassSubstituteNames` and
+  `clearTeacherStudioSubstituteNames`: see "The
   substitute name and its paid tick" above. Writing them inside the
   erasure would have been a second ordered `Class` lock after the first,
   taking a lower id after a higher one: a cycle with any ascending locker,
