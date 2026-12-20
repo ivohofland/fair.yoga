@@ -331,7 +331,7 @@ describe('substitute on an own class (#986)', () => {
       expect(res.status).toBe(200);
       return (await res.text()).replace(/<!-- -->/g, '');
     };
-    const offersAdd = (html: string) => html.includes('>Add a substitute<');
+    const offersAdd = (html: string) => html.includes('>Add substitute teacher<');
     const offersChange = (html: string) => html.includes('>Change<');
 
     it('offers the control on an open class and on one in progress', async () => {

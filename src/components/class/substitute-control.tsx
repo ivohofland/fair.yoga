@@ -111,7 +111,7 @@ export function SubstituteEditor({ substituteName, tellCount, preview, hint, sav
     <div className="flex flex-col gap-3">
       {substituteName === null ? (
         <button type="button" onClick={openSheet} className="type-label text-teal">
-          Add a substitute
+          Add substitute teacher
         </button>
       ) : confirming === 'remove' && !open ? (
         <>

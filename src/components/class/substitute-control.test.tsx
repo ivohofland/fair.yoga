@@ -28,7 +28,7 @@ describe('SubstituteControl (#986)', () => {
   it('saves in one step when nobody will be told, trimmed, and refreshes', async () => {
     ok();
     render(<SubstituteControl classId="c-1" substituteName={null} tellCount={0} preview={tiered} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add substitute teacher' }));
     type('  Sam Rivers ');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
@@ -39,7 +39,7 @@ describe('SubstituteControl (#986)', () => {
   it('asks before telling students, on a button that names the count, and Back sends nothing', async () => {
     ok();
     render(<SubstituteControl classId="c-1" substituteName={null} tellCount={8} preview={tiered} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add substitute teacher' }));
     type('Sam');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(fetchMock).not.toHaveBeenCalled();
@@ -54,7 +54,7 @@ describe('SubstituteControl (#986)', () => {
 
   it('says 1 student in the singular', () => {
     render(<SubstituteControl classId="c-1" substituteName={null} tellCount={1} preview={null} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add substitute teacher' }));
     type('Sam');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     screen.getByRole('button', { name: 'Save and tell 1 student' });
@@ -98,14 +98,14 @@ describe('SubstituteControl (#986)', () => {
 
   it('previews what the substitute gets now and at a full class for a tiered class', () => {
     render(<SubstituteControl classId="c-1" substituteName={null} tellCount={0} preview={tiered} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add substitute teacher' }));
     expect(screen.getByText('With 3 students booked now').nextElementSibling?.textContent).toBe('€12.50');
     expect(screen.getByText('With a full class').nextElementSibling?.textContent).toBe('€40.00');
   });
 
   it('says it in words for a donation class, with no figure', () => {
     render(<SubstituteControl classId="c-1" substituteName={null} tellCount={0} preview={{ kind: 'donation' }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add substitute teacher' }));
     screen.getByText('The substitute gets what students give, less the room and VAT.');
     expect(screen.queryByText(/€/)).toBeNull();
   });
@@ -118,7 +118,7 @@ describe('SubstituteControl (#986)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     render(<SubstituteControl classId="c-1" substituteName={null} tellCount={0} preview={null} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add substitute teacher' }));
     type('Sam');
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Too late to change the substitute.');
@@ -138,7 +138,7 @@ describe('StudioSubstituteControl (#986)', () => {
     fetchMock.mockResolvedValue({ ok: true });
     vi.stubGlobal('fetch', fetchMock);
     render(<StudioSubstituteControl studioClassId="s-1" substituteName={null} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add a substitute' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add substitute teacher' }));
     expect(screen.queryByText(/€/)).toBeNull();
     fireEvent.change(screen.getByLabelText("Substitute's name"), { target: { value: 'Kim' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));

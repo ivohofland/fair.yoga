@@ -170,7 +170,7 @@ test.describe('Substitute teacher — name, notice, split and report', () => {
     // The teacher names a substitute; one booked student will be told, so it asks first.
     await as(teacherToken);
     await page.goto(`/class/${coveredId}`);
-    await page.getByRole('button', { name: 'Add a substitute' }).click();
+    await page.getByRole('button', { name: 'Add substitute teacher' }).click();
     await page.getByLabel("Substitute's name").fill('Anna de Vries');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByRole('button', { name: 'Save and tell 1 student' }).click();
@@ -214,7 +214,7 @@ test.describe('Substitute teacher — name, notice, split and report', () => {
     await page.goto('/settings/reporting');
     await expect(page.getByText('1 classes · 1 student reached')).toBeVisible();
     await page.goto(`/class/${laterId}`);
-    await page.getByRole('button', { name: 'Add a substitute' }).click();
+    await page.getByRole('button', { name: 'Add substitute teacher' }).click();
     await page.getByLabel("Substitute's name").fill('Bram');
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(page.getByText('For Bram', { exact: true })).toBeVisible();
