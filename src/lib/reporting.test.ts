@@ -8,7 +8,7 @@ const base = {
   roomCost: d('20.00'),
   vatPercent: d('0'),
   totalStudents: 4,
-  calendarEntry: { date: new Date('2026-06-03T00:00:00Z') },
+  calendarEntry: { date: new Date('2026-06-03T00:00:00Z'), substituteName: null },
 } as const;
 const tiered = { ...base, pricingMode: 'tiered', totalRevenue: d('60.00'), vatTotal: d('0'), donationTotal: null } as const;
 const recorded = { ...base, pricingMode: 'donation', totalRevenue: null, vatTotal: null, donationTotal: d('50.00') } as const;
@@ -73,7 +73,7 @@ describe('buildReport', () => {
       vatTotal: d('9.90'),
       roomCost: d('30.00'),
       totalStudents: 2,
-      calendarEntry: { date: new Date('2026-07-10T00:00:00Z') },
+      calendarEntry: { date: new Date('2026-07-10T00:00:00Z'), substituteName: null },
     };
     const r = buildReport([tiered, july], [studio], 'EUR');
     expect(r.tiered).toEqual([{ currency: 'EUR', cents: 4000 + 8000 }]);
@@ -103,7 +103,7 @@ describe('buildReport', () => {
   });
 
   it('a month of unrecorded donation classes is unknown while its neighbour is not (#912)', () => {
-    const july: ReportClass = { ...unrecorded, calendarEntry: { date: new Date('2026-07-10T00:00:00Z') } };
+    const july: ReportClass = { ...unrecorded, calendarEntry: { date: new Date('2026-07-10T00:00:00Z'), substituteName: null } };
     const r = buildReport([tiered, july], [], 'EUR');
     expect(r.months.map((m) => m.earnings)).toEqual([
       [{ currency: 'EUR', cents: null }],
@@ -127,5 +127,53 @@ describe('buildReport', () => {
     const r = buildReport([], [], 'GBP');
     expect(r.total).toEqual([{ currency: 'GBP', cents: 0 }]);
     expect(r.months).toEqual([]);
+  });
+});
+
+describe('buildReport, covered classes (#986, decision 15)', () => {
+  const coveredEntry = { date: new Date('2026-06-03T00:00:00Z'), substituteName: 'Sam' };
+  const covered: ReportClass = { ...tiered, calendarEntry: coveredEntry };
+
+  it('keeps a covered class out of every count, keeps its room cost, and earns the teacher nothing', () => {
+    const r = buildReport([tiered, covered], [], 'EUR');
+    expect(r.classCount).toBe(1);
+    expect(r.tiered).toEqual([{ currency: 'EUR', cents: 4000 }]);
+    expect(r.total).toEqual([{ currency: 'EUR', cents: 4000 }]);
+    expect(r.roomCosts).toEqual([{ currency: 'EUR', cents: 4000 }]);
+    expect(r.months[0]).toMatchObject({ classes: 1, students: 4, earnings: [{ currency: 'EUR', cents: 4000 }] });
+  });
+
+  it('leaves a shortfall with the teacher: a covered class that lost money counts its loss', () => {
+    const lost: ReportClass = { ...covered, totalRevenue: d('15.00') };
+    const r = buildReport([lost], [], 'EUR');
+    expect(r.tiered).toEqual([{ currency: 'EUR', cents: -500 }]);
+    expect(r.total).toEqual([{ currency: 'EUR', cents: -500 }]);
+    expect(r.classCount).toBe(0);
+  });
+
+  it('shows a month whose only class was covered, with no classes and its money', () => {
+    const lost: ReportClass = { ...covered, totalRevenue: d('15.00') };
+    const r = buildReport([lost], [], 'EUR');
+    expect(r.months).toHaveLength(1);
+    expect(r.months[0]).toMatchObject({ classes: 0, students: 0, earnings: [{ currency: 'EUR', cents: -500 }] });
+    expect(r.roomCosts).toEqual([{ currency: 'EUR', cents: 2000 }]);
+  });
+
+  it('splits a recorded covered donation class the same way', () => {
+    const r = buildReport([{ ...recorded, calendarEntry: coveredEntry }], [], 'EUR');
+    expect(r.donation).toEqual([{ currency: 'EUR', cents: 0 }]);
+    expect(r.classCount).toBe(0);
+  });
+
+  it('still counts a covered donation class without a recorded total as unrecorded, and its earnings as unknown', () => {
+    const r = buildReport([{ ...unrecorded, calendarEntry: coveredEntry }], [], 'EUR');
+    expect(r.unrecordedDonationCount).toBe(1);
+    expect(r.total).toEqual([{ currency: 'EUR', cents: null }]);
+    expect(r.classCount).toBe(0);
+    expect(r.months[0]).toMatchObject({ classes: 0, students: 0, earnings: [{ currency: 'EUR', cents: null }] });
+  });
+
+  it('leaves classEarningsCents itself the whole earnings, whoever taught', () => {
+    expect(classEarningsCents(covered)).toBe(4000);
   });
 });

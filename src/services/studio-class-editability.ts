@@ -16,9 +16,9 @@ export { STUDIO_CLASS_EDIT_REFUSALS } from '@/services/studio-class-edit-refusal
  * `timeZone`, and a two-field object built for it — never the Prisma row.
  *
  * THE RULE: a studio class whose calendar date is strictly before the
- * teacher's local today is an income record. Only its student count and its
- * cancellation remain writable. Today or later, the whole schedule is
- * editable.
+ * teacher's local today is an income record: its schedule is frozen, and
+ * only what `PUT /api/studio-classes/[id]` takes out of its first gate stays
+ * writable. Today or later, the whole schedule is editable.
  *
  *   scheduleEditable ⟺ NOT past
  *   dateEditable     ⟺ scheduleEditable AND scheduleRuleId === null
@@ -60,7 +60,7 @@ export { STUDIO_CLASS_EDIT_REFUSALS } from '@/services/studio-class-edit-refusal
  * `@ts-expect-error` case at the end of this file's test, as in the sibling.
  */
 export type StudioClassEditVerdict =
-  /** Income record: only `studentCount` and `cancelledAt` remain writable. */
+  /** Income record: only what the PUT route takes out of its first gate stays writable. */
   | { scheduleEditable: false; dateEditable: false }
   /** Not past: the whole schedule may change; `date` only on a manual row. */
   | { scheduleEditable: true; dateEditable: boolean };

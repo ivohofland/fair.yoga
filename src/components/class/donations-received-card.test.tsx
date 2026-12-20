@@ -11,7 +11,7 @@ describe('DonationsReceivedCard (#912)', () => {
     vi.unstubAllGlobals();
   });
 
-  const props = { classId: 'c-1', vatPercent: 0, currency: 'EUR' } as const;
+  const props = { classId: 'c-1', vatPercent: 0, currency: 'EUR', substitute: null } as const;
 
   it('(#912) says not recorded yet, and offers Record', () => {
     render(<DonationsReceivedCard {...props} donationTotal={null} />);
@@ -109,5 +109,35 @@ describe('DonationsReceivedCard (#912)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This class has been cancelled.');
+  });
+
+  describe('a covered class (#986)', () => {
+    const split = { name: 'Sam', substituteCents: 4950, teacherCents: 0, paid: false };
+
+    it('shows the split once the total is recorded, with Mark as paid', () => {
+      render(<DonationsReceivedCard {...props} donationTotal={84.5} substitute={split} />);
+      expect(screen.getByText('For Sam').nextElementSibling?.textContent).toBe('€49.50');
+      expect(screen.getByText('Your earnings').nextElementSibling?.textContent).toBe('€0.00');
+      screen.getByRole('button', { name: 'Mark as paid' });
+    });
+
+    it('shows a shortfall as the teacher\'s, with nothing to tick', () => {
+      render(
+        <DonationsReceivedCard
+          {...props}
+          donationTotal={10}
+          substitute={{ ...split, substituteCents: 0, teacherCents: -2500 }}
+        />,
+      );
+      expect(screen.getByText('For Sam').nextElementSibling?.textContent).toBe('€0.00');
+      expect(screen.getByText('Your earnings').nextElementSibling?.textContent).toBe('−€25.00');
+      expect(screen.queryByRole('button', { name: 'Mark as paid' })).toBeNull();
+    });
+
+    it('shows no split while nothing is recorded', () => {
+      render(<DonationsReceivedCard {...props} donationTotal={null} substitute={null} />);
+      expect(screen.queryByText(/^For /)).toBeNull();
+      expect(screen.queryByText('Your earnings')).toBeNull();
+    });
   });
 });

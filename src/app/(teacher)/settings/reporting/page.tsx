@@ -54,7 +54,7 @@ export default async function ReportingPage() {
         vatTotal: true,
         roomCost: true,
         totalStudents: true,
-        calendarEntry: { select: { date: true } },
+        calendarEntry: { select: { date: true, substituteName: true } },
       },
       orderBy: { calendarEntry: { date: 'desc' } },
     }),
@@ -63,6 +63,8 @@ export default async function ReportingPage() {
         calendarEntry: {
           teacherId: session.teacherId,
           cancelledAt: null,
+          // #986: a studio class a substitute taught earned this teacher nothing.
+          substituteName: null,
           date: { lte: endOfToday },
         },
       },
@@ -76,7 +78,8 @@ export default async function ReportingPage() {
     }),
     prisma.registration.findMany({
       where: {
-        class: { calendarEntry: { teacherId: session.teacherId }, status: 'completed' },
+        // #986: the students of a class a substitute taught were not reached by this teacher.
+        class: { calendarEntry: { teacherId: session.teacherId, substituteName: null }, status: 'completed' },
         status: { in: ['registered', 'attended', 'no_show', 'late_cancel'] },
       },
       distinct: ['studentId'],
@@ -94,7 +97,8 @@ export default async function ReportingPage() {
   const report = buildReport(completedClasses, completedStudioClasses, currency);
   const hasDonationClass = completedClasses.some((c) => c.pricingMode === 'donation');
 
-  const nothingYet = report.classCount === 0;
+  // Not `classCount`: a teacher whose only completed classes were covered still has room costs to see (#986).
+  const nothingYet = completedClasses.length === 0 && completedStudioClasses.length === 0;
 
   return (
     <div>

@@ -91,6 +91,7 @@ const STUDENT_COLUMN_FOR = {
   payment_charged_back: null,
   refund_failed: null,
   video_link_updated: 'pushClassChanges',
+  substitute_changed: 'pushClassChanges',
 } as const satisfies Record<NotificationType, keyof StudentPushPrefs | null>;
 
 const TEACHER_COLUMN_FOR = {
@@ -115,6 +116,7 @@ const TEACHER_COLUMN_FOR = {
   booking_cancelled: null,
   payment_received: null,
   video_link_updated: null,
+  substitute_changed: null,
 } as const satisfies Record<NotificationType, keyof TeacherPushPrefs | null>;
 
 const STUDENT_COLUMNS = Object.keys(allStudentOff) as Array<keyof StudentPushPrefs>;

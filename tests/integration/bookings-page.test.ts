@@ -466,6 +466,19 @@ describe('GET /bookings (page) — upcoming registration count', () => {
     expect(html).toMatch(/<span[^>]*>1<\/span><span[^>]*>\/ 2–6<\/span>/);
   });
 
+  it('names the substitute on the upcoming booking, and nothing without one (#986)', async () => {
+    const page = async (): Promise<string> =>
+      (await (await fetch(`${BASE_URL}/bookings`, { headers: cookie(studentToken) })).text()).replace(/<!-- -->/g, '');
+    expect(await page()).not.toContain('Substitute: ');
+    const cls = await prisma.class.findUniqueOrThrow({ where: { id: classId }, select: { calendarEntryId: true } });
+    await prisma.calendarEntry.update({ where: { id: cls.calendarEntryId }, data: { substituteName: 'Sam Rivers' } });
+    try {
+      expect(await page()).toContain('Substitute: Sam Rivers');
+    } finally {
+      await prisma.calendarEntry.update({ where: { id: cls.calendarEntryId }, data: { substituteName: null } });
+    }
+  });
+
   it('shows the price line and a link to the booking page', async () => {
     const res = await fetch(`${BASE_URL}/bookings`, { headers: cookie(studentToken) });
     const html = await res.text();

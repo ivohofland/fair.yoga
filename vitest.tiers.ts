@@ -191,6 +191,7 @@ export const LOCK_CONTENTION_TESTS = [
   'src/lib/db-transient-shapes.test.ts',
   // #912: the class-lifecycle-lock-order.test.ts shape, for the correction's invitation claim.
   'src/services/donation-correction-lock-order.test.ts',
+  'src/services/substitute-lock-order.test.ts',
 ] as const;
 
 // The two lists above have different reasons and are kept apart so neither

@@ -16,3 +16,16 @@ export interface EarningsInput {
 export function teacherEarningsCents({ totalCents, roomCents, vatCents }: EarningsInput): number {
   return totalCents - roomCents - vatCents;
 }
+
+/**
+ * How a covered class's earnings divide between the substitute and the
+ * teacher (#986): the substitute gets them down to zero and no further, and
+ * a shortfall stays the teacher's. `null` while the earnings are unknown.
+ */
+export function substituteSplitCents(
+  earnings: number | null,
+): { substituteCents: number; teacherCents: number } | null {
+  if (earnings === null) return null;
+  const substituteCents = Math.max(0, earnings);
+  return { substituteCents, teacherCents: earnings - substituteCents };
+}

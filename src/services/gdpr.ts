@@ -393,6 +393,8 @@ export async function exportTeacherData(db: PrismaClient, teacherId: string) {
         pricingMode: c.pricingMode,
         currency: c.currency,
         cancelledAt: e.cancelledAt,
+        substituteName: e.substituteName,
+        substitutePaidAt: c.substitutePaidAt,
         registrations: c._count.registrations,
         totalRevenue: c.totalRevenue,
         effectiveTeacherRate: c.effectiveTeacherRate,
@@ -409,6 +411,7 @@ export async function exportTeacherData(db: PrismaClient, teacherId: string) {
         startTime: timeToHHmm(e.startTime),
         durationMinutes: e.durationMinutes,
         cancelledAt: e.cancelledAt,
+        substituteName: e.substituteName,
       })),
     ),
     studioClassTemplates: teacher.scheduleRules.flatMap((r) =>
@@ -1502,7 +1505,9 @@ export async function deleteTeacherAccount(
             cancelledAt: null,
             classes: { some: { status: { in: [...CANCELLABLE_STATUSES] } } },
           },
-          data: { cancelledAt: new Date() },
+          // A cancelled entry carries no substitute
+          // (`CalendarEntry_not_cancelled_and_substituted`).
+          data: { cancelledAt: new Date(), substituteName: null },
         });
 
         if (cancelled.count === 0) {
@@ -1595,7 +1600,7 @@ export async function deleteTeacherAccount(
           cancelledAt: null,
           date: { gt: startOfLocalDay(new Date(), teacher.defaultTimezone) },
         },
-        data: { cancelledAt: new Date() },
+        data: { cancelledAt: new Date(), substituteName: null },
       });
 
       // `isActive`/`isArchived` live on `ScheduleRule` now (issue 298), kept
@@ -1789,6 +1794,22 @@ export async function deleteTeacherAccount(
   } catch (err) {
     log.error({ err, teacherId }, 'teacher erasure: the class video links were not cleared');
   }
+  // #986. After commit only, unlike the links: a name on a completed class
+  // decides how its earnings split, so clearing it ahead of an erasure that
+  // then failed would change a live teacher's figures. Each family in its own
+  // try, so one failing leaves the other cleared. Logged, not thrown, for the
+  // same reason as the links; both passes run before the already-erased
+  // return below, so re-running the erasure finishes what a failure left.
+  try {
+    await clearTeacherClassSubstituteNames(db, teacherId);
+  } catch (err) {
+    log.error({ err, teacherId }, 'teacher erasure: the class substitute names were not cleared');
+  }
+  try {
+    await clearTeacherStudioSubstituteNames(db, teacherId);
+  } catch (err) {
+    log.error({ err, teacherId }, 'teacher erasure: the studio substitute names were not cleared');
+  }
   if (committed === null) return { erased: false, reason: 'already-erased' };
   const { skipped: skippedClassIds, droppedGrant } = committed;
 
@@ -1953,5 +1974,47 @@ async function clearTeacherClassLinks(
       where: Prisma.sql`e."teacherId" = ${teacherId} AND c."videoUrl" IS NOT NULL ${terminal}`,
     });
     if (ids.length > 0) await tx.class.updateMany({ where: { id: { in: ids } }, data: { videoUrl: null } });
+  });
+}
+
+/**
+ * Clears the substitute name on every own-class entry of a teacher (#986): it
+ * is a third person's name the teacher typed, and the entries the erasure does
+ * not cancel outlive it as income records and as their students' bookkeeping.
+ * Idempotent. Throws on failure.
+ */
+async function clearTeacherClassSubstituteNames(db: PrismaClient, teacherId: string): Promise<void> {
+  const named = await db.calendarEntry.findFirst({
+    where: { teacherId, kind: 'regular', substituteName: { not: null } },
+    select: { id: true },
+  });
+  if (named === null) return;
+  await db.$transaction(async (tx) => {
+    // VERDICT (#327): `entries: true`. This transaction writes the entry's
+    // `substituteName`, so it takes `Class` and then the entry, the order
+    // `docs/lock-order.md` fixes for the pair.
+    const ids = await lockClassRowsOrdered(tx, {
+      join: CLASS_TO_ENTRY_JOIN,
+      where: Prisma.sql`e."teacherId" = ${teacherId} AND e."substituteName" IS NOT NULL`,
+      entries: true,
+    });
+    if (ids.length > 0) {
+      await tx.calendarEntry.updateMany({
+        where: { classes: { some: { id: { in: ids } } } },
+        data: { substituteName: null },
+      });
+    }
+  });
+}
+
+/**
+ * The studio half of `clearTeacherClassSubstituteNames`, for the same reason.
+ * It touches no `StudioClass` row, so it needs no lock beyond the rows it
+ * updates (`docs/lock-order.md`). Idempotent. Throws on failure.
+ */
+async function clearTeacherStudioSubstituteNames(db: PrismaClient, teacherId: string): Promise<void> {
+  await db.calendarEntry.updateMany({
+    where: { teacherId, kind: 'studio', substituteName: { not: null } },
+    data: { substituteName: null },
   });
 }

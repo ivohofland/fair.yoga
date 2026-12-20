@@ -2443,7 +2443,7 @@ When `clientIp()` can't resolve any address at all (`x-forwarded-for` and `x-rea
 
 ### Public API (v1)
 
-`GET /api/public/v1/schedule/[key]` (`src/app/api/public/v1/schedule/[key]/route.ts`) is what the embeddable widget fetches. The key is the teacher's `scheduleShareKey`; an unknown key, sharing switched off and an erased teacher all answer the same 404. The body is `PublicScheduleJson` (`src/lib/public-schedule-json.ts`), built from `listPublicSchedule` in its bookable window, and carries no amount, spots left, video link or teacher name, and has no structured address field (a studio class's location is the teacher's own free text).
+`GET /api/public/v1/schedule/[key]` (`src/app/api/public/v1/schedule/[key]/route.ts`) is what the embeddable widget fetches. The key is the teacher's `scheduleShareKey`; an unknown key, sharing switched off and an erased teacher all answer the same 404. The body is `PublicScheduleJson` (`src/lib/public-schedule-json.ts`), built from `listPublicSchedule` in its bookable window, and carries no amount, spots left, video link or teacher name, and has no structured address field (a studio class's location is the teacher's own free text). `substituteName` (#986) is the name the teacher typed for whoever teaches instead, `null` when they teach themselves; the widget shows it first in the row's detail line as `Substitute: <name>`, the calendar feed appends it to the event title, and a response cached before the field existed is rendered without it.
 
 **Permanence.** Every field of v1 is permanent: add fields, never remove or rename one. A change that would break a pasted widget is a `/v2/`.
 

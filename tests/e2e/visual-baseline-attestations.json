@@ -1,14 +1,1 @@
-{
-  "class-detail-open": {
-    "sourceSha256": "83498b6689742806bc92f34f80d8492a761596797ef97c0ec21c13f2c6e5b29d",
-    "baselineSha256": "8f75f38642fe726f91198351232762bffce03cf6c80a56f0be7072b19680462f",
-    "verifiedAt": "2026-11-04",
-    "note": "The back link's href moved from / to /schedule; its label and position are unchanged"
-  },
-  "public-page": {
-    "sourceSha256": "7de2b4e5c48860da795793c385a506ffea723c263a9e6a457c17cbb5d0553881",
-    "baselineSha256": "bd49541dbb0465ba062c51b301664657d2c17725164dc96d99384bf528363d43",
-    "verifiedAt": "2026-10-31",
-    "note": "The /[slug] listing moved to listPublicSchedule and gained a subscribe link shown only when sharing is on (#916)"
-  }
-}
+{}

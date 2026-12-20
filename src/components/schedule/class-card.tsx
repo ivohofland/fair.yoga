@@ -9,6 +9,13 @@ import { Icon, IconSkeleton } from '@/components/ui/icon';
 import { formatDayHeader } from '@/lib/format';
 import { classLocation, locationLabel } from '@/lib/class-location';
 import { timeToHHmm } from '@/lib/time-of-day';
+import { substituteLabel } from '@/lib/substitute-copy';
+
+// Someone else is teaching: said in words on its own line, never a badge or a fill.
+function SubstituteLine({ name }: { name: string | null }) {
+  if (name === null) return null;
+  return <p className="type-label text-brown mt-0.5">{substituteLabel(name)}</p>;
+}
 
 export type ClassWithDetails = Class & {
   /** The calendar identity both card kinds render from. */
@@ -106,11 +113,14 @@ export function ClassCard({ cls, isPast }: { cls: ClassWithDetails; isPast: bool
         }
         chevron={<Icon name="chevron-right" size={CHEVRON_SIZE} className="text-brown-light" />}
         caption={
-          <p className="type-caption mt-0.5">
-            {locationLabel(classLocation(cls))}
-            {cls.isPrivate && ' · Private'}
-            <PaymentRollup cls={cls} />
-          </p>
+          <>
+            <p className="type-caption mt-0.5">
+              {locationLabel(classLocation(cls))}
+              {cls.isPrivate && ' · Private'}
+              <PaymentRollup cls={cls} />
+            </p>
+            <SubstituteLine name={cls.calendarEntry.substituteName} />
+          </>
         }
         progress={
           showProgress && (
@@ -167,6 +177,7 @@ export function StudioClassCard({ sc, isPast }: { sc: StudioClassWithEntry; isPa
   const cancelled = sc.calendarEntry.cancelledAt !== null;
   const past = !cancelled && isPast;
   const logged = sc.studentCount !== null;
+  const covered = sc.calendarEntry.substituteName !== null;
 
   return (
     <Link
@@ -181,19 +192,22 @@ export function StudioClassCard({ sc, isPast }: { sc: StudioClassWithEntry; isPa
         }
         badge={cancelled && <StatusBadge variant="cancelled" />}
         caption={
-          <p className="type-caption mt-0.5">
-            {sc.calendarEntry.classType
-              ? `${sc.calendarEntry.classType} · ${sc.location}`
-              : sc.location} · Studio class
-            {logged && (
-              <span className="text-teal">
-                {' '}· ✓ {sc.studentCount} {sc.studentCount === 1 ? 'student' : 'students'}
-              </span>
-            )}
-            {!logged && past && !cancelled && (
-              <span className="text-brown"> · ○ add student count</span>
-            )}
-          </p>
+          <>
+            <p className="type-caption mt-0.5">
+              {sc.calendarEntry.classType
+                ? `${sc.calendarEntry.classType} · ${sc.location}`
+                : sc.location} · Studio class
+              {logged && (
+                <span className="text-teal">
+                  {' '}· ✓ {sc.studentCount} {sc.studentCount === 1 ? 'student' : 'students'}
+                </span>
+              )}
+              {!logged && past && !cancelled && !covered && (
+                <span className="text-brown"> · ○ add student count</span>
+              )}
+            </p>
+            <SubstituteLine name={sc.calendarEntry.substituteName} />
+          </>
         }
       />
     </Link>

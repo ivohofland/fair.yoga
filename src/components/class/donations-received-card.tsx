@@ -9,6 +9,7 @@ import { MONEY_DECIMALS } from '@/lib/input-bounds';
 import { logRequestFailure, readErrorMessage } from '@/lib/client-errors';
 import { NumberInput } from '@/components/ui/number-input';
 import { Button } from '@/components/ui/button';
+import { SubstituteShare } from '@/components/class/substitute-share';
 
 interface DonationsReceivedCardProps {
   classId: string;
@@ -16,9 +17,14 @@ interface DonationsReceivedCardProps {
   donationTotal: number | null;
   vatPercent: number;
   currency: Currency;
+  /**
+   * The split of a covered class, in whole cents, once the total is recorded;
+   * `null` when the teacher taught or nothing is recorded yet.
+   */
+  substitute: { name: string; substituteCents: number; teacherCents: number; paid: boolean } | null;
 }
 
-export function DonationsReceivedCard({ classId, donationTotal, vatPercent, currency }: DonationsReceivedCardProps) {
+export function DonationsReceivedCard({ classId, donationTotal, vatPercent, currency, substitute }: DonationsReceivedCardProps) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(donationTotal ?? 0);
@@ -113,6 +119,21 @@ export function DonationsReceivedCard({ classId, donationTotal, vatPercent, curr
           </div>
         )}
         {error && <p role="alert" className="type-caption text-danger mt-2">{error}</p>}
+        {substitute !== null && donationTotal !== null && !editing && (
+          <div className="mt-3 border-t border-border">
+            <SubstituteShare
+              classId={classId}
+              name={substitute.name}
+              substituteCents={substitute.substituteCents}
+              currency={currency}
+              paid={substitute.paid}
+            />
+            <div className="min-h-12 py-2 flex justify-between items-center gap-3">
+              <span className="type-body">Your earnings</span>
+              <span className="type-number">{formatMoneyCents(substitute.teacherCents, currency)}</span>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

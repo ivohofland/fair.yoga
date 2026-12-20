@@ -4188,3 +4188,159 @@ describe('exports carry the donation fields (#912)', () => {
     });
   });
 });
+
+/** #986: a substitute's name is a third person's, typed by the teacher. */
+describe('substitute names in the teacher export and erasure (#986)', () => {
+  const prisma = createPrismaClient();
+  const suffix = `gdpr-sub-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
+  const teacherIds: string[] = [];
+  const accountIds: string[] = [];
+  const economics = { roomCost: 0, minRate: 15, targetRate: 25, minStudents: 1, maxStudents: 10 };
+
+  async function makeTeacher(tag: string): Promise<string> {
+    const email = `${suffix}-${tag}@test.local`;
+    const t = await prisma.teacher.create({
+      data: {
+        firstName: 'Sub', lastName: 'Teacher', email, account: { create: { email } }, bio: '',
+        pageSlug: `${suffix}-${tag}`, defaultTimezone: 'UTC',
+      },
+      select: { id: true, accountId: true },
+    });
+    teacherIds.push(t.id);
+    accountIds.push(t.accountId);
+    return t.id;
+  }
+
+  /** A named class of the teacher's; returns its entry id. */
+  async function namedClass(
+    teacherId: string,
+    date: Date,
+    status: 'open' | 'in_progress' | 'completed',
+    name: string,
+  ): Promise<string> {
+    const cls = await createClassFixture(prisma, {
+      teacherId, teacherRoomId: null, format: 'online', classType: 'Covered flow',
+      date, startTime: hhmmToTime('18:00'), durationMinutes: 60, ...economics, status,
+    });
+    await prisma.calendarEntry.update({ where: { id: cls.calendarEntry.id }, data: { substituteName: name } });
+    return cls.calendarEntry.id;
+  }
+
+  async function namedStudio(teacherId: string, date: Date, name: string): Promise<string> {
+    const sc = await createStudioClassFixture(prisma, {
+      teacherId, classType: 'Covered studio', date, startTime: hhmmToTime('09:00'), durationMinutes: 60,
+      location: 'Studio', hourlyRate: 40,
+    });
+    await prisma.calendarEntry.update({ where: { id: sc.calendarEntry.id }, data: { substituteName: name } });
+    return sc.calendarEntry.id;
+  }
+
+  const today = () => startOfLocalDay(new Date(), 'UTC');
+  const daysFromToday = (n: number) => new Date(today().getTime() + n * 24 * 60 * 60 * 1000);
+  const entry = (id: string) => prisma.calendarEntry.findUniqueOrThrow({ where: { id } });
+
+  afterAll(async () => {
+    await prisma.calendarEntry.deleteMany({ where: { teacherId: { in: teacherIds } } });
+    await prisma.teacher.deleteMany({ where: { id: { in: teacherIds } } });
+    await prisma.account.deleteMany({ where: { id: { in: accountIds } } });
+    await prisma.$disconnect();
+  });
+
+  it('erasure cancels a substituted upcoming class and a future studio class, and clears both names', async () => {
+    const teacherId = await makeTeacher('cancelled');
+    const upcoming = await namedClass(teacherId, daysFromToday(30), 'open', 'Anna');
+    const studio = await namedStudio(teacherId, daysFromToday(31), 'Bram');
+
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+
+    for (const id of [upcoming, studio]) {
+      const row = await entry(id);
+      expect(row.cancelledAt).not.toBeNull();
+      expect(row.substituteName).toBeNull();
+    }
+  }, 20_000);
+
+  it('the teacher export carries the substitute of a class and of a studio class', async () => {
+    const teacherId = await makeTeacher('export');
+    await namedClass(teacherId, daysFromToday(30), 'open', 'Anna');
+    await namedStudio(teacherId, daysFromToday(31), 'Bram');
+    await createClassFixture(prisma, {
+      teacherId, teacherRoomId: null, format: 'online', classType: 'Own flow',
+      date: daysFromToday(32), startTime: hhmmToTime('18:00'), durationMinutes: 60, ...economics, status: 'open',
+    });
+
+    const exported = await exportTeacherData(prisma, teacherId);
+    expect(exported!.classes.map((c) => [c.classType, c.substituteName]).sort()).toEqual([
+      ['Covered flow', 'Anna'],
+      ['Own flow', null],
+    ]);
+    expect(exported!.studioClasses.map((c) => c.substituteName)).toEqual(['Bram']);
+  });
+
+  it('erasure leaves no name on a completed class, one in progress, or a past or today\'s studio entry', async () => {
+    const teacherId = await makeTeacher('kept');
+    const kept = {
+      completed: await namedClass(teacherId, daysFromToday(-3), 'completed', 'Anna'),
+      inProgress: await namedClass(teacherId, daysFromToday(-1), 'in_progress', 'Bram'),
+      pastStudio: await namedStudio(teacherId, daysFromToday(-2), 'Cleo'),
+      todayStudio: await namedStudio(teacherId, daysFromToday(0), 'Dana'),
+    };
+    // A decoy the pass must not reach: another teacher's named class.
+    const otherId = await makeTeacher('decoy');
+    const decoy = await namedClass(otherId, daysFromToday(-3), 'completed', 'Eli');
+
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+
+    for (const [label, id] of Object.entries(kept)) {
+      const row = await entry(id);
+      expect(row.substituteName, label).toBeNull();
+      // These are not cancelled by the erasure: they stay as income records.
+      expect(row.cancelledAt, label).toBeNull();
+    }
+    expect((await entry(decoy)).substituteName).toBe('Eli');
+  }, 20_000);
+
+  it('a repeated erasure clears a name an earlier one left, and still reports already-erased', async () => {
+    const teacherId = await makeTeacher('repeat');
+    const completed = await namedClass(teacherId, daysFromToday(-3), 'completed', 'Anna');
+    const pastStudio = await namedStudio(teacherId, daysFromToday(-2), 'Bram');
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+    // What a failed first pass would have left.
+    await prisma.calendarEntry.updateMany({
+      where: { id: { in: [completed, pastStudio] } },
+      data: { substituteName: 'Left' },
+    });
+
+    await expect(deleteTeacherAccount(prisma, teacherId)).resolves.toEqual({
+      erased: false,
+      reason: 'already-erased',
+    });
+
+    for (const id of [completed, pastStudio]) expect((await entry(id)).substituteName).toBeNull();
+  }, 20_000);
+
+  it('a failed own-class name pass still clears the studio names, and the erasure still reports done', async () => {
+    const teacherId = await makeTeacher('half');
+    const completed = await namedClass(teacherId, daysFromToday(-3), 'completed', 'Anna');
+    const pastStudio = await namedStudio(teacherId, daysFromToday(-2), 'Bram');
+    const original = dbLocks.lockClassRowsOrdered;
+    const spy = vi
+      .spyOn(dbLocks, 'lockClassRowsOrdered')
+      .mockImplementation(async (tx, source) => {
+        if (source.where.sql.includes('substituteName')) throw new Error('injected: name pass lock failed');
+        return original(tx, source);
+      });
+    onTestFinished(() => spy.mockRestore());
+    const logged = vi.spyOn(log, 'error').mockImplementation(() => undefined);
+    onTestFinished(() => logged.mockRestore());
+
+    await expectErased(deleteTeacherAccount(prisma, teacherId));
+
+    expect((await entry(completed)).substituteName).toBe('Anna');
+    expect((await entry(pastStudio)).substituteName).toBeNull();
+    expect(logged).toHaveBeenCalledWith(
+      expect.objectContaining({ teacherId }),
+      'teacher erasure: the class substitute names were not cleared',
+    );
+  }, 20_000);
+});

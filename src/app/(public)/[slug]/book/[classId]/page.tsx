@@ -12,6 +12,7 @@ import { estimateTierPrices } from '@/lib/tier-estimates';
 import { formatDayHeader } from '@/lib/format';
 import { publicClassLocation, locationLabel, type PublicClassLocation } from '@/lib/class-location';
 import { timeToHHmm } from '@/lib/time-of-day';
+import { substituteSentence } from '@/lib/substitute-copy';
 import { ClassPriceLine } from '@/components/booking/price-range';
 import { resolvePriceLine } from '@/lib/price-line';
 import { BookingFlow } from '@/components/booking/booking-flow';
@@ -254,6 +255,9 @@ export default async function BookClassPage({
       <p className="type-caption mt-0.5">
         {locationLabel(location)}
       </p>
+      {entry.substituteName !== null && (
+        <p className="type-body mt-1">{substituteSentence(entry.substituteName)}</p>
+      )}
       <ClassPriceLine
         line={resolvePriceLine({
           pricingMode: cls.pricingMode,
