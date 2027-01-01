@@ -11,7 +11,7 @@
 # ecosystem (dependabot.yml) keeps this digest current; docs/supply-chain.md
 # has the reasoning and the command that re-derives it. One base stage, not
 # one FROM per downstream stage, so there is exactly one line to bump.
-FROM node:24-alpine@sha256:ebfe2f90462722a7a4de65e91990e97fe0d401c70e0e762c5b53302f905ec1c1 AS base
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS base
 
 # ---------------------------------------------------------------------------
 FROM base AS deps
